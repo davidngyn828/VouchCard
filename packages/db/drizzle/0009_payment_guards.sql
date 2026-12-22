@@ -1,0 +1,3 @@
+CREATE INDEX "ledger_tx_hold" ON "ledger_transactions" USING btree ("hold_id");--> statement-breakpoint
+ALTER TABLE "payments" ADD CONSTRAINT "payment_signed_reserved" CHECK ("payments"."state" not in ('SIGNED','PAID') or ("payments"."hold_id" is not null and "payments"."header" is not null));--> statement-breakpoint
+ALTER TABLE "payments" ADD CONSTRAINT "payment_header_state" CHECK ("payments"."header" is null or "payments"."state" in ('SIGNED','PAID','FREED'));

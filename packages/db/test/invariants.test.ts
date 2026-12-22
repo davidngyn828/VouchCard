@@ -299,11 +299,40 @@ describe('x402 payments', () => {
   test('the app role may move a payment on but not change its terms', async () => {
     const { org, insert } = await seedPayment();
     await insert('k');
-    await app.query(`update payments set state = 'SIGNED', header = 'x', reasons = '{X}', hold_id = null where org_id = $1`, [org]);
+    await app.query(`update payments set state = 'SIGNED', header = 'x', reasons = '{X}', hold_id = $2 where org_id = $1`, [org, randomUUID()]);
     for (const set of ['amount_micros = 1', `pay_to = '0xz'`, `valid_before = now()`, `nonce = 'n'`]) {
       await expect(app.query(`update payments set ${set} where org_id = $1`, [org])).rejects.toThrow(/permission denied/);
     }
     await expect(app.query('delete from payments')).rejects.toThrow(/permission denied/);
+  });
+
+  test.each([
+    ['signed with no hold', `state = 'SIGNED', header = 'x'`],
+    ['signed with no header', `state = 'SIGNED', hold_id = gen_random_uuid()`],
+    ['a header on an unsigned payment', `header = 'x'`],
+    ['billed without being signed', `state = 'PAID'`],
+  ])('the database refuses %s', async (_name, set) => {
+    const { org, insert } = await seedPayment();
+    await insert('k');
+    await expect(app.query(`update payments set ${set} where org_id = $1`, [org])).rejects.toThrow(/payment_/);
+  });
+
+  test('a finished payment stays finished, and a signed one keeps its header and hold', async () => {
+    const { org, insert } = await seedPayment();
+    await insert('k');
+    const set = (sql: string) => app.query(`update payments set ${sql} where org_id = $1`, [org]);
+    await set(`state = 'SIGNED', header = 'x', hold_id = gen_random_uuid()`);
+    await expect(set(`header = 'y'`)).rejects.toThrow(/payment_/);
+    await expect(set(`hold_id = gen_random_uuid()`)).rejects.toThrow(/payment_/);
+    await set(`state = 'FREED'`);
+    for (const state of ['SIGNED', 'RECEIVED', 'PAID']) await expect(set(`state = '${state}'`)).rejects.toThrow(/payment_/);
+  });
+
+  test('holds can be looked up in the ledger by index', async () => {
+    const { rows } = await owner.query(
+      `select indexdef from pg_indexes where tablename = 'ledger_transactions' and indexdef like '%(hold_id)%'`,
+    );
+    expect(rows).toHaveLength(1);
   });
 
   test('a used nonce is recorded once and never removed', async () => {

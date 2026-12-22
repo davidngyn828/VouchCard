@@ -64,6 +64,20 @@
       "when": 1797936130239,
       "tag": "0008_payment_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797937012704,
+      "tag": "0009_payment_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797937013326,
+      "tag": "0010_payment_transitions",
+      "breakpoints": true
     }
   ]
 }

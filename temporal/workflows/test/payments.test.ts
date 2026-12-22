@@ -165,6 +165,24 @@ describe('resolving x402 payments', () => {
     expect(await w.balances()).toEqual({ held: AMOUNT, owed: 0n });
   });
 
+  test('the job never reads a stored header', async () => {
+    const w = await paying();
+    await w.create();
+    const selections: unknown[] = [];
+    const watched = new Proxy(db, {
+      get(target, property) {
+        const value = Reflect.get(target, property);
+        if (property !== 'select') return typeof value === 'function' ? value.bind(target) : value;
+        return (fields?: Record<string, unknown>) => {
+          selections.push(fields && Object.keys(fields));
+          return target.select(fields as never);
+        };
+      },
+    }) as typeof db;
+    await resolvePayments({ db: watched, ledger: w.ledger, chain });
+    expect(selections).toEqual([expect.not.arrayContaining(['header'])]);
+  });
+
   test('the payments workflow runs and its schedule is created once', async () => {
     const w = await paying();
     const p = await w.create();

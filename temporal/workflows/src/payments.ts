@@ -11,7 +11,13 @@ export const STALE_RECEIVED_MS = 5 * 60_000;
 
 export type PaymentDeps = { db: Db; ledger: Ledger; chain: Chain; now?: () => Date };
 export type PaymentResult = { paid: number; freed: number; failed: number };
-type Payment = typeof payments.$inferSelect;
+/** What resolving needs. The signed header stays in the database. */
+const wanted = {
+  id: payments.id, orgId: payments.orgId, state: payments.state, network: payments.network, asset: payments.asset,
+  payer: payments.payer, nonce: payments.nonce, holdId: payments.holdId, amountMicros: payments.amountMicros,
+  validBefore: payments.validBefore,
+};
+type Payment = Pick<typeof payments.$inferSelect, keyof typeof wanted>;
 
 /**
  * Bill every signed payment the chain shows as used, and free every one that expired unused.
@@ -23,7 +29,7 @@ export async function resolvePayments(deps: PaymentDeps): Promise<PaymentResult>
   const now = (deps.now?.() ?? new Date()).getTime();
   const result: PaymentResult = { paid: 0, freed: 0, failed: 0 };
 
-  const open = await db.select().from(payments).where(or(
+  const open = await db.select(wanted).from(payments).where(or(
     eq(payments.state, 'SIGNED'),
     and(eq(payments.state, 'RECEIVED'), lt(payments.createdAt, new Date(now - STALE_RECEIVED_MS))),
   ));

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { mandates, payments, type Db } from '@vouchcard/db';
-import { NotFoundError, type Ledger } from '@vouchcard/ledger-service';
+import { HoldClosedError, type Ledger } from '@vouchcard/ledger-service';
 import { parsePaymentRequired, signPayment, walletAddress, type Terms } from '@vouchcard/rail-adapters';
 import { HttpError, type Actor } from '@vouchcard/request-auth';
 import { and, eq } from 'drizzle-orm';
@@ -37,8 +37,12 @@ const fromReceived = (id: string) => and(eq(payments.id, id), eq(payments.state,
 /** Release whatever this payment reserved, if it got that far. */
 async function release({ ledger }: Deps, { id, orgId }: Payment): Promise<void> {
   const reserved = await ledger.findOperation({ orgId, idempotencyKey: `x402:${id}` });
-  if (reserved?.holdId) {
+  if (!reserved?.holdId) return;
+  try {
     await ledger.releaseHold({ orgId, idempotencyKey: `x402:release:${id}`, holdId: reserved.holdId });
+  } catch (error) {
+    // The sweep got there first.
+    if (!(error instanceof HoldClosedError)) throw error;
   }
 }
 
@@ -92,7 +96,8 @@ export async function pay(deps: Deps, agent: Agent, input: PayInput) {
 
 async function abandon(deps: Deps, row: Payment): Promise<void> {
   const [claimed] = await deps.db.update(payments).set({ state: 'FREED' }).where(fromReceived(row.id)).returning();
-  if (claimed) await release(deps, row);
+  // Also when the job claimed it first: it may have looked before the money was reserved.
+  if (claimed || (await reload(deps.db, row.id)).state === 'FREED') await release(deps, row);
 }
 
 async function reserveAndSign(deps: Deps, agent: Agent, terms: Terms, row: Payment, seconds: number) {
@@ -111,16 +116,10 @@ async function reserveAndSign(deps: Deps, agent: Agent, terms: Terms, row: Payme
   const [paidBefore] = await db.select({ id: payments.id }).from(payments)
     .where(and(eq(payments.orgId, orgId), eq(payments.payTo, payTo), eq(payments.state, 'PAID'))).limit(1);
 
-  let reserved;
-  try {
-    reserved = await ledger.reserveMicroHold({
-      orgId, idempotencyKey: `x402:${id}`, mandateId, agentDid: agent.did, amount: amountMicros, currency: 'USD',
-      firstTimeMerchant: !paidBefore, payee: payTo,
-    });
-  } catch (error) {
-    if (error instanceof NotFoundError) return refuse(['NO_CREDIT_LINE']);
-    throw error;
-  }
+  const reserved = await ledger.reserveMicroHold({
+    orgId, idempotencyKey: `x402:${id}`, mandateId, agentDid: agent.did, amount: amountMicros, currency: 'USD',
+    firstTimeMerchant: !paidBefore, payee: payTo,
+  });
   // Nobody can approve a payment this way, so needing approval is a refusal.
   if (reserved.status === 'ESCALATION_REQUIRED') return refuse(['NEEDS_APPROVAL', ...reserved.reasons]);
   if (reserved.status !== 'POSTED') return refuse(reserved.reasons);

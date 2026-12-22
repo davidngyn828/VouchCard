@@ -1,10 +1,11 @@
 import { payments } from '@vouchcard/db';
-import type { Ledger } from '@vouchcard/ledger-service';
+import { NotFoundError, type Ledger } from '@vouchcard/ledger-service';
 import { generateKeyPair, signMandate, type Mandate } from '@vouchcard/mandate-dsl';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { describe, expect, test, vi } from 'vitest';
 import type { Deps } from '../src/app';
+import { signPayment } from '@vouchcard/rail-adapters';
 import { db, walletKey, world } from './helpers';
 import { seller } from './seller';
 
@@ -203,6 +204,64 @@ describe('failures', () => {
     expect(log).toHaveBeenCalled();
     expect(logged).not.toContain(walletKey);
     expect(logged).not.toContain('eyJ');
+    log.mockRestore();
+  });
+});
+
+/** What the job does to a request it gives up on. */
+const giveUp = (idempotencyKey: string) =>
+  db.update(payments).set({ state: 'FREED' }).where(eq(payments.id, idempotencyKey.slice('x402:'.length)));
+
+describe('racing the job', () => {
+  test('a request that dies after the job gave it up leaves no hold', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const w = await world({
+      deps: (ledger) => ({
+        ledger: {
+          ...ledger,
+          // Given up before the reserve lands, so the job had nothing to release.
+          reserveMicroHold: async (op) => {
+            await giveUp(op.idempotencyKey);
+            await ledger.reserveMicroHold(op);
+            throw new Error('died');
+          },
+        },
+      }),
+    });
+    expect((await w.post(w.body())).statusCode).toBe(500);
+    await w.expectHeld(0n);
+    log.mockRestore();
+  });
+
+  test('a late request whose hold was already released answers FREED', async () => {
+    let holdKey = '';
+    const w = await world({
+      deps: (ledger) => ({
+        ledger: { ...ledger, reserveMicroHold: async (op) => { holdKey = op.idempotencyKey; return ledger.reserveMicroHold(op); } },
+        sign: async (...args) => {
+          await giveUp(holdKey);
+          const orgId = w.orgId;
+          const reserved = await ledger.findOperation({ orgId, idempotencyKey: holdKey });
+          // As the sweep would, under its own key.
+          await ledger.releaseHold({ orgId, idempotencyKey: `orphan:${reserved!.holdId}`, holdId: reserved!.holdId! });
+          return signPayment(...args);
+        },
+      }),
+    });
+    const response = await w.post(w.body());
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ state: 'FREED' });
+    expect(response.json().paymentSignature).toBeUndefined();
+    await w.expectHeld(0n);
+  });
+
+  test('a ledger lookup that fails is an error, never a refusal with a guessed reason', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const w = await world({
+      deps: (ledger) => ({ ledger: { ...ledger, reserveMicroHold: async () => { throw new NotFoundError('mandate'); } } }),
+    });
+    expect((await w.post(w.body())).statusCode).toBe(500);
+    expect((await w.rows())[0]).toMatchObject({ state: 'FREED', reasons: [] });
     log.mockRestore();
   });
 });

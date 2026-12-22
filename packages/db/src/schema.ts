@@ -96,6 +96,7 @@ export const ledgerTransactions = pgTable('ledger_transactions', {
   uniqueIndex('ledger_tx_external_ref').on(t.orgId, t.type, t.externalRef).where(sql`${t.externalRef} is not null`),
   check('ledger_tx_status', sql`${t.status} in ('POSTED','REJECTED')`),
   index('ledger_tx_mandate_spend').on(t.mandateId, t.spendAt),
+  index('ledger_tx_hold').on(t.holdId),
 ]);
 
 export const ledgerEntries = pgTable('ledger_entries', {
@@ -238,6 +239,8 @@ export const payments = pgTable('payments', {
 }, (t) => [
   unique().on(t.orgId, t.agentId, t.idempotencyKey),
   check('payment_state', sql`${t.state} in ('RECEIVED','REFUSED','SIGNED','PAID','FREED')`),
+  check('payment_signed_reserved', sql`${t.state} not in ('SIGNED','PAID') or (${t.holdId} is not null and ${t.header} is not null)`),
+  check('payment_header_state', sql`${t.header} is null or ${t.state} in ('SIGNED','PAID','FREED')`),
   index('payments_open').on(t.state).where(sql`${t.state} in ('RECEIVED','SIGNED')`),
   index('payments_payee').on(t.orgId, t.payTo),
   index('payments_hold').on(t.holdId),
