@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { cardTransactions, virtualCards } from '@vouchcard/db';
+import { TEST_REDIS_URL } from '@vouchcard/db/testing';
+import { createRedis } from '@vouchcard/unlock-store';
 import { eq } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
 import { mortal } from './mortal';
@@ -49,6 +51,26 @@ describe('a service stopped during a purchase', () => {
       };
     });
     expect(stops).toBeGreaterThanOrEqual(4);
+  });
+
+  test('a clearance denied because Redis is away', async () => {
+    const gone = createRedis(TEST_REDIS_URL);
+    await gone.connect();
+    gone.disconnect();
+    await everyStop(async (m) => {
+      const w = await world();
+      const body = w.request(40);
+      return {
+        act: () => w.clear(gatekeeper({ db: m.db, redis: gone }), body),
+        recover: () => jobs(6),
+        check: async () => {
+          const told = await w.clear(gatekeeper(healthy), body);
+          expect(told.body.status).toBe('DENIED');
+          expect(await openCards(w)).toBe(0);
+          await sound(w.orgId);
+        },
+      };
+    });
   });
 
   test('a clearance held for a person', async () => {

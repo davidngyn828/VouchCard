@@ -99,3 +99,46 @@ describe('a request that finishes late', () => {
     expect(after.cards).toMatchObject([{ status: 'ACTIVE' }]);
   });
 });
+
+/** Refuses the update that would mark a clearance approved, so the request fails with its card made. */
+const failingApproval = (real: Db): Db => new Proxy(real, {
+  get(target, name) {
+    if (name !== 'update') return Reflect.get(target, name);
+    return (table: typeof intentClearances) => ({
+      set(values: { status?: string }) {
+        if (values.status === 'APPROVED') throw new Error('refused');
+        return target.update(table).set(values as never);
+      },
+    });
+  },
+});
+
+describe('a request denied after its card was made', () => {
+  const matching = { verify: async () => ({ verdict: 'MATCH' as const, flags: [], reason: 'ok' }) };
+  const closed = async (orgId: string) => {
+    const { cards } = await rows(orgId);
+    expect(cards).toMatchObject([{ status: 'USED' }]);
+    expect(await store.get(cards[0]!.token)).toBeUndefined();
+  };
+
+  test('because the unlock could not be confirmed, loses card and unlock', async () => {
+    const w = await world();
+    const app = buildApp({
+      db, ledger: createLedger({ db }), verifier: matching,
+      // Stored, and the answer lost.
+      store: { ...store, put: async (unlock, ttl) => { await store.put(unlock, ttl); throw new Error('lost'); } },
+    });
+    const response = await call(app, 'POST', '/v1/intents/clear', w.request(), w.agent);
+    expect(response.json()).toMatchObject({ status: 'DENIED', reasons: ['UNLOCK_UNAVAILABLE'] });
+    await closed(w.orgId);
+  });
+
+  test('because the request failed, loses card and unlock', async () => {
+    const w = await world();
+    const app = buildApp({ db: failingApproval(db), ledger: createLedger({ db }), verifier: matching, store });
+    const response = await call(app, 'POST', '/v1/intents/clear', w.request(), w.agent);
+    expect(response.statusCode).toBe(500);
+    expect((await rows(w.orgId)).clearance).toMatchObject({ status: 'DENIED', reasons: ['INTERNAL_ERROR'] });
+    await closed(w.orgId);
+  });
+});

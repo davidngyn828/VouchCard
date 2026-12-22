@@ -10,23 +10,31 @@ const UNLOCK_TTL_SECONDS = 300;
 
 /**
  * Writes only a row still being processed. A request can finish after the sweep has given up on it, or
- * after its own approval was saved: then the row as it stands is the answer, and unless that answer is
- * APPROVED any card made for it is closed.
+ * after its own approval was saved: then the row as it stands is the answer. A request that ends denied
+ * keeps no usable card.
  */
 export async function setStatus(deps: Deps, id: string, values: Partial<typeof intentClearances.$inferInsert>): Promise<ClearanceRow> {
-  const [written] = await deps.db.update(intentClearances).set(values)
+  const write = (db: Pick<Deps['db'], 'update'>) => db.update(intentClearances).set(values)
     .where(and(eq(intentClearances.id, id), eq(intentClearances.status, 'PROCESSING'))).returning();
-  if (written) return written;
-  const [current] = await deps.db.select().from(intentClearances).where(eq(intentClearances.id, id));
-  if (current!.status !== 'APPROVED') {
-    const closed = await deps.db.update(virtualCards).set({ status: 'USED' }).where(eq(virtualCards.clearanceId, id))
-      .returning({ token: virtualCards.token });
-    // A closed card declines on its own; the unlock expires by itself if Redis cannot be told.
-    for (const { token } of closed) {
-      await deps.store.revoke(token).catch((error) => console.error('unlock not revoked:', safeError(error)));
-    }
+  if (values.status !== 'DENIED') {
+    const [written] = await write(deps.db);
+    if (written) return written;
   }
-  return current!;
+  // Together, so that a denial is never recorded while its card still works.
+  const { row, closed } = await deps.db.transaction(async (tx) => {
+    const [written] = values.status === 'DENIED' ? await write(tx) : [];
+    const row = written ?? (await tx.select().from(intentClearances).where(eq(intentClearances.id, id)))[0]!;
+    const closed = row.status === 'DENIED' || row.status === 'REJECTED'
+      ? await tx.update(virtualCards).set({ status: 'USED' }).where(eq(virtualCards.clearanceId, id))
+        .returning({ token: virtualCards.token })
+      : [];
+    return { row, closed };
+  });
+  // A closed card declines on its own; the unlock expires by itself if Redis cannot be told.
+  for (const { token } of closed) {
+    await deps.store.revoke(token).catch((error) => console.error('unlock not revoked:', safeError(error)));
+  }
+  return row;
 }
 
 /** Mint the single-use card and its unlock. The clearance becomes APPROVED only once both exist. */

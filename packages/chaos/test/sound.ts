@@ -30,6 +30,9 @@ export async function sound(orgId: string, { ended = [] as string[] } = {}): Pro
     if (ended.includes(id)) continue;
     expect(await store.get(token), 'an approved card with no unlock').toBeDefined();
   }
+  await none('a denied or rejected clearance with an active card', sql`select c.id from virtual_cards c
+    join intent_clearances i on i.id = c.clearance_id
+    where i.org_id = ${orgId} and i.status in ('DENIED', 'REJECTED') and c.status = 'ACTIVE'`);
   await none('a clearance charged twice', sql`select clearance_id from card_transactions
     where org_id = ${orgId} and state = 'AUTHORIZED' group by clearance_id having count(*) > 1`);
 }
