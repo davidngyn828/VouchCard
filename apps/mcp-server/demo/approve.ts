@@ -11,7 +11,7 @@ const read = (name: string) => readFileSync(fileURLToPath(new URL(`../../../.vou
 const status = await decide({
   gatekeeperUrl: process.env.VOUCHCARD_GATEKEEPER_URL || 'http://127.0.0.1:4001',
   demo: JSON.parse(read('demo.json')),
-  keyPem: read('principal-key.pem'),
+  sealed: read('principal-key.json'),
   passphrase: await askPassphrase('Passphrase: '),
   clearanceId,
   choose: async (details) => {

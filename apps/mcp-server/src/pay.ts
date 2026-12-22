@@ -85,6 +85,13 @@ export function payer(service: Vouchcard, config: Config): (input: PayInput) => 
         }
         throw error;
       }
+      // Given up by the service and its money released, so this identifier can never pay.
+      if (payment.state === 'FREED') {
+        return (entry.result = {
+          status: 'failed', mayBeCharged: false,
+          message: 'this payment was given up and nothing was charged; to try again, use a new purchaseId',
+        });
+      }
       if (!payment.paymentSignature) {
         const reasons = payment.reasons.length > 0 ? payment.reasons : [`PAYMENT_${payment.state}`];
         return (entry.result = { status: 'refused', reasons });

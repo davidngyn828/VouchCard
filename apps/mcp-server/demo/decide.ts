@@ -1,6 +1,6 @@
-import { createPrivateKey } from 'node:crypto';
 import { signDecision, signRequest, type Decision } from '@vouchcard/mandate-dsl';
 import { formatDollars } from '../src/money';
+import { openKey } from './keyfile';
 
 export type Details = { merchant: string; url: string; lines: string[]; total: string; maximum: string };
 export type Choose = (details: Details) => Promise<Decision['decision'] | undefined>;
@@ -13,18 +13,14 @@ const dollars = (micros: string) => `$${formatDollars(BigInt(micros))}`;
 export async function decide(options: {
   gatekeeperUrl: string;
   demo: { orgId: string; principalId: string };
-  keyPem: string;
+  /** The principal's key file. */
+  sealed: string;
   passphrase: string;
   clearanceId: string;
   choose: Choose;
 }): Promise<string> {
   const { gatekeeperUrl, demo: { orgId, principalId }, clearanceId, passphrase } = options;
-  let key: string;
-  try {
-    key = String(createPrivateKey({ key: options.keyPem, passphrase }).export({ type: 'pkcs8', format: 'pem' }));
-  } catch {
-    throw new Error('wrong passphrase');
-  }
+  const key = openKey(options.sealed, passphrase);
 
   const send = async (method: 'GET' | 'POST', path: string, body?: object): Promise<any> => {
     const raw = body ? JSON.stringify(body) : '';

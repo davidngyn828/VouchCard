@@ -1,6 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { payments } from '@vouchcard/db';
+import { eq } from 'drizzle-orm';
 import { afterAll, describe, expect, test, vi } from 'vitest';
 import { startSeller } from '../demo/seller';
 import { serverFactory } from '../src/app';
@@ -144,6 +146,28 @@ describe('paying for a resource', () => {
     expect(await w.tool('pay_x402_resource', input)).toMatchObject({ isError: true, data: { retrySafe: true } });
     expect((await w.tool('pay_x402_resource', input)).data.status).toBe('paid');
     expect(await w.paid()).toHaveLength(1);
+  });
+
+  test('a payment given up by the service says nothing was charged and a new purchaseId is needed', async () => {
+    const real = globalThis.fetch;
+    let drop = true;
+    const w = await shop({
+      fetch: async (url, init) => {
+        const response = await real(url, init);
+        if (drop && String(url).endsWith('/v1/payments')) {
+          drop = false;
+          throw new Error('connection reset');
+        }
+        return response;
+      },
+    });
+    const input = w.input();
+    await w.tool('pay_x402_resource', input);
+    const [row] = await w.paid();
+    await db.update(payments).set({ state: 'FREED' }).where(eq(payments.id, row!.id));
+    expect((await w.tool('pay_x402_resource', input)).data).toEqual({
+      status: 'failed', mayBeCharged: false, message: expect.stringContaining('new purchaseId'),
+    });
   });
 
   test('after a restart a reused purchaseId does not pay twice', async () => {

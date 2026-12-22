@@ -28,10 +28,11 @@ describe('requests to addresses an agent chose', () => {
   });
 
   test('knows private addresses from public ones', () => {
-    for (const address of ['10.1.1.1', '172.16.0.1', '100.64.0.1', '127.0.0.53', '::1', 'fd00::1', 'fe80::1', '::ffff:10.0.0.1', '224.0.0.1']) {
+    for (const address of ['10.1.1.1', '172.16.0.1', '100.64.0.1', '127.0.0.53', '::1', 'fd00::1', 'fe80::1', '::ffff:10.0.0.1', '224.0.0.1',
+      '::7f00:1', '::10.0.0.1', '2001:0:4136:e378::1', 'fec0::1', '64:ff9b:1::a00:1']) {
       expect(isPrivateAddress(address), address).toBe(true);
     }
-    for (const address of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111']) expect(isPrivateAddress(address), address).toBe(false);
+    for (const address of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111', '2001:4860:4860::8888']) expect(isPrivateAddress(address), address).toBe(false);
   });
 
   test('a listed host and port is allowed; another port on it is not', async () => {

@@ -28,7 +28,8 @@ secrets are within its reach. A real boundary needs the services on another mach
      (a throwaway key: never fund it, the chain here is simulated)
    - `pnpm --filter @vouchcard/mcp-server demo:seller`
    - Optional: the Temporal worker, if payments should be billed.
-3. `pnpm --filter @vouchcard/mcp-server demo:setup` and choose a passphrase. This writes
+3. `pnpm --filter @vouchcard/mcp-server demo:setup` and choose a passphrase of at least
+   12 characters; a few random words are harder to guess than a short mix of symbols. This writes
    `.vouchcard-demo/`: a demo organization with $1,000 credit and a mandate of $200 per purchase, $500 a
    day and $1,000 a month, with your approval needed over $50.
 4. Add the server to Claude Code with the `vouchcard` entry from `.vouchcard-demo/mcp.json`:

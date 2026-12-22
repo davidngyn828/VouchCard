@@ -18,9 +18,12 @@ for (const [network, prefix] of [
 ] as const) {
   blocked.addSubnet(network, prefix, 'ipv4');
 }
-// IPv4-mapped addresses are matched by the IPv4 rules above. The last two carry an IPv4 address inside.
+// IPv4-mapped addresses are matched by the IPv4 rules above. `::/96` holds `::`, `::1` and the old
+// IPv4-compatible form; then unique-local, link-local, site-local, multicast, and the ranges that carry an
+// IPv4 address inside (NAT64, 6to4, Teredo).
 for (const [network, prefix] of [
-  ['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['64:ff9b::', 96], ['2002::', 16],
+  ['::', 96], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
+  ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['2002::', 16], ['2001::', 32],
 ] as const) {
   blocked.addSubnet(network, prefix, 'ipv6');
 }
