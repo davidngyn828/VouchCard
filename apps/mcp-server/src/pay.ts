@@ -1,0 +1,129 @@
+import { parsePaymentRequired } from '@vouchcard/rail-adapters';
+import type { Config } from './config';
+import { formatDollars } from './money';
+import { RefusedRequest, safeRequest, type Response } from './safe-request';
+import { ServiceError, type Vouchcard } from './vouchcard';
+
+export type PayInput = { purchaseId: string; mandateId: string; url: string; method: 'GET' | 'POST'; body?: string };
+
+type Content = { httpStatus: number; contentType: string; untrustedContent: string };
+export type Result =
+  | ({ status: 'free' } & Content)
+  | ({ status: 'paid'; amount: string } & Content)
+  | { status: 'refused'; reasons: string[] }
+  | { status: 'failed'; mayBeCharged: boolean; message: string };
+
+/** What is known about one purchase. Lost on restart: the payment service still pays it only once. */
+type Entry = {
+  fingerprint: string;
+  running?: Promise<Result>;
+  paymentRequired?: string;
+  amount?: string;
+  signature?: string;
+  result?: Result;
+};
+
+const content = ({ status, contentType, body }: Response): Content => ({ httpStatus: status, contentType, untrustedContent: body });
+const succeeded = ({ status }: Response) => status >= 200 && status < 300;
+
+/** Whether a response hands the payment back: the header, or the signature inside it. */
+function echoes(response: Response, header: string): boolean {
+  const { signature } = JSON.parse(Buffer.from(header, 'base64').toString('utf8')).payload;
+  const said = `${response.contentType}\n${response.body}`;
+  return said.includes(header) || said.toLowerCase().includes(String(signature).slice(2).toLowerCase());
+}
+
+export function payer(service: Vouchcard, config: Config): (input: PayInput) => Promise<Result> {
+  const purchases = new Map<string, Entry>();
+
+  async function run(input: PayInput, entry: Entry): Promise<Result> {
+    const { purchaseId, mandateId, url, method, body } = input;
+    const request = (signature?: string) => safeRequest(url, {
+      method,
+      body,
+      headers: {
+        ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
+        ...(signature ? { 'payment-signature': signature } : {}),
+      },
+    }, { localHosts: config.localHosts });
+    /** Nothing was asked of the payment service, so there is nothing to remember. */
+    const forget = <T>(value: T): T => {
+      purchases.delete(purchaseId);
+      return value;
+    };
+
+    if (!entry.signature) {
+      if (!entry.paymentRequired) {
+        const first = await request().catch((error) => {
+          throw forget(error);
+        });
+        if (first.status !== 402) {
+          return forget(succeeded(first)
+            ? { status: 'free', ...content(first) }
+            : { status: 'failed', mayBeCharged: false, message: `the address answered ${first.status}` });
+        }
+        const header = first.headers['payment-required'];
+        const terms = typeof header === 'string' ? parsePaymentRequired(header) : undefined;
+        if (!terms) {
+          return forget({ status: 'failed', mayBeCharged: false, message: 'it asks for a payment VouchCard cannot make' });
+        }
+        // Kept before asking, so that a retry after a lost answer sends the same request.
+        entry.paymentRequired = header as string;
+        entry.amount = formatDollars(terms.amountMicros);
+      }
+
+      let payment: { state: string; reasons: string[]; paymentSignature?: string };
+      try {
+        payment = await service.call('payment', 'POST', '/v1/payments', {
+          idempotencyKey: `mcp:${purchaseId}`, mandateId, paymentRequired: entry.paymentRequired,
+        });
+      } catch (error) {
+        if (error instanceof ServiceError && error.status === 409 && !error.retrySafe) {
+          throw new ServiceError(
+            'this purchaseId was already used and its result is gone; use a new one only if you mean to pay again', false,
+          );
+        }
+        throw error;
+      }
+      if (!payment.paymentSignature) {
+        const reasons = payment.reasons.length > 0 ? payment.reasons : [`PAYMENT_${payment.state}`];
+        return (entry.result = { status: 'refused', reasons });
+      }
+      entry.signature = payment.paymentSignature;
+    }
+
+    const failed = (message: string): Result => ({ status: 'failed', mayBeCharged: true, message });
+    let paid: Response;
+    try {
+      paid = await request(entry.signature);
+    } catch (error) {
+      // An answer we will never accept is final: asking again, or under a new name, would not help.
+      if (error instanceof RefusedRequest && !error.retrySafe) {
+        return (entry.result = failed(
+          `the seller's answer to the payment cannot be accepted: ${error.message}. Buying it again would not change that`,
+        ));
+      }
+      return failed('the seller did not give a usable answer after being sent the payment');
+    }
+    if (echoes(paid, entry.signature)) {
+      return (entry.result = failed('the seller\'s response was withheld: it repeated the payment'));
+    }
+    if (!succeeded(paid)) return failed(`the seller answered ${paid.status} after being sent the payment`);
+    return (entry.result = { status: 'paid', amount: entry.amount!, ...content(paid) });
+  }
+
+  return (input) => {
+    const fingerprint = JSON.stringify([input.mandateId, input.url, input.method, input.body ?? null]);
+    const entry: Entry = purchases.get(input.purchaseId) ?? { fingerprint };
+    if (entry.fingerprint !== fingerprint) {
+      return Promise.reject(new ServiceError('this purchaseId was already used for a different request', false));
+    }
+    if (entry.result) return Promise.resolve(entry.result);
+    // Claimed before the first await, so that the same purchase is never under way twice.
+    purchases.set(input.purchaseId, entry);
+    entry.running ??= run(input, entry).finally(() => {
+      entry.running = undefined;
+    });
+    return entry.running;
+  };
+}

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { mandates, payments, type Db } from '@vouchcard/db';
 import { HoldClosedError, type Ledger } from '@vouchcard/ledger-service';
+import { MICRO_CEILING_MICROS } from '@vouchcard/mandate-dsl';
 import { parsePaymentRequired, signPayment, walletAddress, type Terms } from '@vouchcard/rail-adapters';
 import { HttpError, type Actor } from '@vouchcard/request-auth';
 import { and, eq } from 'drizzle-orm';
@@ -17,8 +18,7 @@ export type PayInput = { idempotencyKey: string; mandateId: string; paymentRequi
 type Agent = Extract<Actor, { kind: 'agent' }>;
 type Payment = typeof payments.$inferSelect;
 
-/** The most one payment may be, whatever a mandate allows: the seller's address is the agent's word. */
-export const CEILING_MICROS = 1_000_000n;
+export const CEILING_MICROS = MICRO_CEILING_MICROS;
 export const MAX_LIFETIME_SECONDS = 300;
 
 const view = ({ id, state, reasons, header }: Payment) => ({

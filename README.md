@@ -155,3 +155,8 @@ pnpm typecheck
 ```
 
 The database role `vouch_app` is created without a password. The tests set a local one; any other environment must set its own with `ALTER ROLE vouch_app PASSWORD ...`.
+
+## Phase 4 part 1: MCP server
+
+`apps/mcp-server` lets an agent such as Claude see what it may spend, ask for clearance and pay HTTP 402
+resources. See [its README](apps/mcp-server/README.md) to try it.

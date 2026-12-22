@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { clear } from './clear';
 import { HttpError, type Deps } from './context';
 import { decide } from './decide';
+import { listMandates } from './mandates';
 import { getClearance } from './read';
 import { clearRequestSchema } from './schema';
 
@@ -18,6 +19,12 @@ export function buildApp(deps: Deps): FastifyInstance {
       throw new HttpError(400, describeIssues(parsed.error.issues));
     }
     return clear(deps, actor, parsed.data);
+  });
+
+  app.get('/v1/mandates', async (request) => {
+    const actor = await authenticate(deps, request);
+    if (actor.kind !== 'agent') throw new HttpError(401, 'unauthorized');
+    return listMandates(deps, actor);
   });
 
   app.get<{ Params: { id: string } }>('/v1/intents/:id', async (request) =>

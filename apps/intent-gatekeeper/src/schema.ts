@@ -23,6 +23,9 @@ const line = z.strictObject({
 
 export const maxCharge = (total: bigint): bigint => total + (total * 3n) / 100n;
 
+/** The largest total whose `maxCharge` is at most `base`. */
+export const largestCartTotal = (base: bigint): bigint => (100n * base + 99n) / 103n;
+
 export const clearRequestSchema = z
   .strictObject({
     idempotencyKey: text(128),

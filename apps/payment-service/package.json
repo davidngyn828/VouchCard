@@ -11,6 +11,7 @@
   "dependencies": {
     "@vouchcard/db": "workspace:*",
     "@vouchcard/ledger-service": "workspace:*",
+    "@vouchcard/mandate-dsl": "workspace:*",
     "@vouchcard/rail-adapters": "workspace:*",
     "@vouchcard/request-auth": "workspace:*",
     "drizzle-orm": "^0.45.4",
@@ -20,7 +21,6 @@
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",
-    "@vouchcard/mandate-dsl": "workspace:*",
     "tsx": "^4.23.16",
     "viem": "2.58.14",
     "vitest": "^5.1.2"

@@ -1,6 +1,7 @@
 import type { Db } from '@vouchcard/db';
 import * as balances from './balances';
 import * as creditLine from './credit-line';
+import { agentMandates } from './mandate-reads';
 import { assertIds } from './ids';
 import { registerMandate, revokeMandate } from './mandates';
 import * as settlement from './settlement';
@@ -10,6 +11,7 @@ import { findOperation } from './operations';
 import type { Ctx } from './types';
 
 export * from './errors';
+export type { AgentMandates } from './mandate-reads';
 export type { SpendOp } from './spending';
 export type { Balances, Micros, OpBase, OpResult } from './types';
 
@@ -35,7 +37,7 @@ export function createLedger(opts: { db: Db; now?: () => Date }) {
     ...bind(ctx, balances),
     ...bind(ctx, spending),
     ...bind(ctx, settlement),
-    ...bind(ctx, { registerMandate, revokeMandate, findOperation }),
+    ...bind(ctx, { registerMandate, revokeMandate, findOperation, agentMandates }),
   };
 }
 
