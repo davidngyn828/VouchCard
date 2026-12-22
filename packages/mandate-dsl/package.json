@@ -1,0 +1,17 @@
+{
+  "name": "@vouchcard/mandate-dsl",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "canonicalize": "^5.1.0",
+    "zod": "^4.6.7"
+  }
+}

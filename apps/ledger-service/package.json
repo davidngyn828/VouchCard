@@ -1,0 +1,21 @@
+{
+  "name": "@vouchcard/ledger-service",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@vouchcard/db": "workspace:*",
+    "@vouchcard/mandate-dsl": "workspace:*",
+    "canonicalize": "^5.1.0",
+    "drizzle-orm": "^0.45.4"
+  }
+}

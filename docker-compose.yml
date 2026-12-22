@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:17
+    command: ["postgres", "-c", "max_connections=300"]
+    environment:
+      POSTGRES_DB: vouchcard
+      POSTGRES_USER: vouch_owner
+      POSTGRES_PASSWORD: vouch_owner_local
+    ports:
+      - "127.0.0.1:54329:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vouch_owner -d vouchcard"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

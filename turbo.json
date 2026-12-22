@@ -1,0 +1,7 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "test": { "cache": false, "env": ["DATABASE_URL", "DATABASE_ADMIN_URL"] },
+    "typecheck": {}
+  }
+}
