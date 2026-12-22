@@ -7,6 +7,7 @@ export type Config = {
   agentKeyPem: string;
   gatekeeperUrl: string;
   paymentUrl: string;
+  proxyUrl: string;
   /** `host:port` pairs that may be paid without https although they are local. */
   localHosts: string[];
 };
@@ -34,6 +35,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     agentKeyPem: readKey(required('VOUCHCARD_AGENT_KEY_FILE')),
     gatekeeperUrl: env.VOUCHCARD_GATEKEEPER_URL || 'http://127.0.0.1:4001',
     paymentUrl: env.VOUCHCARD_PAYMENT_URL || 'http://127.0.0.1:4004',
+    proxyUrl: env.VOUCHCARD_PROXY_URL || 'http://127.0.0.1:4007',
     localHosts: (env.VOUCHCARD_LOCAL_HOSTS ?? '').split(',').map((host) => host.trim()).filter(Boolean),
   };
 }

@@ -32,7 +32,10 @@ describe('the tools', () => {
   test('are listed, and none can approve or change anything', async () => {
     const w = await world();
     const names = (await w.client.listTools()).tools.map((t) => t.name).sort();
-    expect(names).toEqual(['check_credit_headroom', 'check_payment_clearance', 'list_active_mandates', 'pay_x402_resource', 'request_payment_clearance']);
+    expect(names).toEqual([
+      'autofill_checkout', 'check_credit_headroom', 'check_payment_clearance', 'execute_tokenized_checkout',
+      'list_active_mandates', 'pay_x402_resource', 'request_payment_clearance',
+    ]);
   });
 
   test('mandates and headroom come back in dollars', async () => {

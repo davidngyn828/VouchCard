@@ -1,0 +1,33 @@
+{
+  "name": "@vouchcard/card-simulator",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/app.ts",
+    "./shop": "./src/shop.ts"
+  },
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "demo:shop": "tsx demo/serve-shop.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@vouchcard/rail-adapters": "workspace:*",
+    "fastify": "^5.12.10",
+    "tsx": "^4.23.16",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
+    "@vouchcard/db": "workspace:*",
+    "@vouchcard/jit-auth-engine": "workspace:*",
+    "@vouchcard/ledger-service": "workspace:*",
+    "@vouchcard/mandate-dsl": "workspace:*",
+    "@vouchcard/settlement-service": "workspace:*",
+    "@vouchcard/unlock-store": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "vitest": "^5.1.2"
+  }
+}

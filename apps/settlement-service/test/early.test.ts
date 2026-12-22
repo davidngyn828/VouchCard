@@ -1,4 +1,5 @@
-import { cardTransactions } from '@vouchcard/db';
+import { authorizationRefusals, cardTransactions } from '@vouchcard/db';
+import { eq } from 'drizzle-orm';
 import { hashRequest } from '@vouchcard/mandate-dsl';
 import { simulatedIssuer } from '@vouchcard/rail-adapters';
 import { describe, expect, test } from 'vitest';
@@ -102,5 +103,24 @@ describe('messages that beat their authorization', () => {
     });
     expect((await w.send(w.capture(c, txId, 50))).flags).toEqual(['FORCE_POST']);
     expect(await w.balances()).toEqual({ held: 0n, owed: 50n });
+  });
+});
+
+describe('after a refused authorization', () => {
+  test('a capture settles as it would with no record of the refusal', async () => {
+    const w = await world();
+    const settle = async (refused: boolean) => {
+      const c = await w.card();
+      const txId = w.txId();
+      // $500 is over the card's $412, so it is refused before any transaction row exists.
+      if (refused) expect((await w.charge(c.token, txId, 500)).reasons).toEqual(['OVER_MAXIMUM']);
+      if (refused) {
+        await expect.poll(async () =>
+          (await db.select().from(authorizationRefusals).where(eq(authorizationRefusals.issuerTxId, txId))).length).toBe(1);
+      }
+      const { status, outcome, flags } = await w.send(w.capture(c, txId, 100));
+      return { status, outcome, flags, row: (await w.txRow(txId))?.reasons };
+    };
+    expect(await settle(true)).toEqual(await settle(false));
   });
 });

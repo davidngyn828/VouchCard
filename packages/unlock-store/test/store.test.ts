@@ -55,3 +55,24 @@ describe('unlock store', () => {
     expect(await store.getDecision(txId)).toEqual(decision);
   });
 });
+
+describe('revoking an unlock', () => {
+  test('ends it, and says so for one already gone', async () => {
+    const u = unlock();
+    await store.put(u);
+    expect(await store.revoke(u.cardToken)).toBe(true);
+    expect(await store.get(u.cardToken)).toBeUndefined();
+    expect(await store.claim(u.cardToken, 'tx_later')).toBe(false);
+    expect(await store.revoke(u.cardToken)).toBe(true);
+  });
+
+  test('leaves one that an authorization holds', async () => {
+    const u = unlock();
+    await store.put(u);
+    await store.claim(u.cardToken, 'tx_now');
+    expect(await store.revoke(u.cardToken)).toBe(false);
+    expect(await store.get(u.cardToken)).toEqual(u);
+    await store.release(u.cardToken, 'tx_now');
+    expect(await store.revoke(u.cardToken)).toBe(true);
+  });
+});

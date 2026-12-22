@@ -64,6 +64,110 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(terser@5.51.4)(tsx@4.23.16))
 
+  apps/card-simulator:
+    dependencies:
+      '@vouchcard/rail-adapters':
+        specifier: workspace:*
+        version: link:../../packages/rail-adapters
+      fastify:
+        specifier: ^5.12.10
+        version: 5.12.10
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+      '@vouchcard/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@vouchcard/jit-auth-engine':
+        specifier: workspace:*
+        version: link:../jit-auth-engine
+      '@vouchcard/ledger-service':
+        specifier: workspace:*
+        version: link:../ledger-service
+      '@vouchcard/mandate-dsl':
+        specifier: workspace:*
+        version: link:../../packages/mandate-dsl
+      '@vouchcard/settlement-service':
+        specifier: workspace:*
+        version: link:../settlement-service
+      '@vouchcard/unlock-store':
+        specifier: workspace:*
+        version: link:../../packages/unlock-store
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(terser@5.51.4)(tsx@4.23.16))
+
+  apps/enclave-proxy:
+    dependencies:
+      '@vouchcard/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@vouchcard/request-auth':
+        specifier: workspace:*
+        version: link:../../packages/request-auth
+      '@vouchcard/unlock-store':
+        specifier: workspace:*
+        version: link:../../packages/unlock-store
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      fastify:
+        specifier: ^5.12.10
+        version: 5.12.10
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      playwright:
+        specifier: 1.66.1
+        version: 1.66.1
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+      '@vouchcard/card-simulator':
+        specifier: workspace:*
+        version: link:../card-simulator
+      '@vouchcard/intent-gatekeeper':
+        specifier: workspace:*
+        version: link:../intent-gatekeeper
+      '@vouchcard/jit-auth-engine':
+        specifier: workspace:*
+        version: link:../jit-auth-engine
+      '@vouchcard/ledger-service':
+        specifier: workspace:*
+        version: link:../ledger-service
+      '@vouchcard/mandate-dsl':
+        specifier: workspace:*
+        version: link:../../packages/mandate-dsl
+      '@vouchcard/rail-adapters':
+        specifier: workspace:*
+        version: link:../../packages/rail-adapters
+      '@vouchcard/settlement-service':
+        specifier: workspace:*
+        version: link:../settlement-service
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(terser@5.51.4)(tsx@4.23.16))
+
   apps/intent-gatekeeper:
     dependencies:
       '@anthropic-ai/sdk':
@@ -196,24 +300,39 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
+      '@vouchcard/card-simulator':
+        specifier: workspace:*
+        version: link:../card-simulator
       '@vouchcard/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@vouchcard/enclave-proxy':
+        specifier: workspace:*
+        version: link:../enclave-proxy
       '@vouchcard/intent-gatekeeper':
         specifier: workspace:*
         version: link:../intent-gatekeeper
+      '@vouchcard/jit-auth-engine':
+        specifier: workspace:*
+        version: link:../jit-auth-engine
       '@vouchcard/ledger-service':
         specifier: workspace:*
         version: link:../ledger-service
       '@vouchcard/payment-service':
         specifier: workspace:*
         version: link:../payment-service
+      '@vouchcard/settlement-service':
+        specifier: workspace:*
+        version: link:../settlement-service
       '@vouchcard/unlock-store':
         specifier: workspace:*
         version: link:../../packages/unlock-store
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      fastify:
+        specifier: ^5.12.10
+        version: 5.12.10
       viem:
         specifier: 2.58.14
         version: 2.58.14(typescript@7.1.2)(zod@4.6.7)
@@ -2344,6 +2463,16 @@ packages:
     resolution: {integrity: sha512-vCc54+qyIfKC5e2UN28AZKElwqjLINgiIV3RKI8pDu93TjaAJoB3QrgMzEBouy8yOKsXVXdAinO1QArJf9x5WA==}
     engines: {node: '>=16.20.0'}
 
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  playwright@1.66.1:
+    resolution: {integrity: sha512-dc9JMi1mUPTn0lNKkxLZQBFbFV3pU2xJjjCKx6mNi20ipII36WjWGsf+Yh/J7HrL5dxl4QtR3G892K/FLabMPw==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   postcss@8.5.35:
     resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
     engines: {node: ^10 || ^12 || >=14}
@@ -4216,6 +4345,12 @@ snapshots:
       thread-stream: 4.2.1
 
   pkce-challenge@5.0.2: {}
+
+  playwright-core@1.66.1: {}
+
+  playwright@1.66.1:
+    dependencies:
+      playwright-core: 1.66.1
 
   postcss@8.5.35:
     dependencies:

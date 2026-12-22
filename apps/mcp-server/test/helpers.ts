@@ -61,7 +61,7 @@ export async function world(options: { mandate?: Partial<Mandate>; limit?: bigin
   };
   const config: Config = {
     orgId, agentDid: did, agentKeyPem: agentKeys.privateKeyPem,
-    gatekeeperUrl: await listen(gate), paymentUrl: await listen(pay), localHosts: [], ...options.config,
+    gatekeeperUrl: await listen(gate), paymentUrl: await listen(pay), proxyUrl: 'http://127.0.0.1:4007', localHosts: [], ...options.config,
   };
   const { client, tool, results } = await connect(config, options.fetch);
   const paid = () => db.select().from(payments).where(eq(payments.orgId, orgId));

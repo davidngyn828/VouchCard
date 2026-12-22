@@ -24,6 +24,11 @@ const RELEASE = `
 if redis.call('hget', KEYS[1], 'claimedBy') == ARGV[1] then redis.call('hdel', KEYS[1], 'claimedBy') end
 return 1`;
 
+const REVOKE = `
+if redis.call('hexists', KEYS[1], 'claimedBy') == 1 then return 0 end
+redis.call('del', KEYS[1])
+return 1`;
+
 const unlockKey = (token: string) => `vouch:unlock:${token}`;
 const decisionKey = (txId: string) => `vouch:decision:${txId}`;
 
@@ -48,6 +53,10 @@ export function unlockStore(redis: Redis) {
     },
     async release(token: string, txId: string): Promise<void> {
       await redis.eval(RELEASE, 1, unlockKey(token), txId);
+    },
+    /** End an unlock so that nothing more can be approved on it. False while an authorization holds it. */
+    async revoke(token: string): Promise<boolean> {
+      return (await redis.eval(REVOKE, 1, unlockKey(token))) === 1;
     },
     async getDecision(txId: string): Promise<Decision | undefined> {
       const data = await redis.get(decisionKey(txId));

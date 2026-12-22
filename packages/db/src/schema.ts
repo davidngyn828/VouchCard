@@ -197,6 +197,19 @@ export const cardTransactions = pgTable('card_transactions', {
   check('card_tx_state', sql`${t.state} in ('PENDING','AUTHORIZED','DECLINED')`),
 ]);
 
+/** A charge refused before it had a card transaction: kept apart so statements and settlement never read it. */
+export const authorizationRefusals = pgTable('authorization_refusals', {
+  id: id(),
+  orgId: orgId(),
+  cardId: uuid('card_id').notNull().references(() => virtualCards.id),
+  clearanceId: uuid('clearance_id').notNull().references(() => intentClearances.id),
+  issuerProvider: text('issuer_provider').notNull(),
+  issuerTxId: text('issuer_tx_id').notNull(),
+  reasons: text('reasons').array().notNull(),
+  amountMicros: micros('amount_micros'),
+  createdAt: createdAt(),
+}, (t) => [unique().on(t.issuerProvider, t.issuerTxId), index().on(t.clearanceId)]);
+
 export const cardEvents = pgTable('card_events', {
   id: id(),
   provider: text('provider').notNull(),

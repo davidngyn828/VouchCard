@@ -54,6 +54,8 @@ describe('the local trial', () => {
     expect(entry.env).toEqual({ ...d.env, VOUCHCARD_LOCAL_HOSTS: '127.0.0.1:4006' });
     expect(JSON.stringify(entry)).not.toContain(PASS);
     expect(JSON.stringify(entry)).not.toContain('principal-key');
+    expect(d.read('proxy.env')).toBe('PROXY_SHOPS=http://127.0.0.1:4009\n');
+    expect(statSync(join(d.dir, 'proxy.env')).mode & 0o777).toBe(0o600);
   });
 
   test('approve shows the purchase and approves it; a wrong passphrase sends nothing', async () => {

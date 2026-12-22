@@ -1,0 +1,33 @@
+{
+  "name": "@vouchcard/enclave-proxy",
+  "private": true,
+  "type": "module",
+  "exports": "./src/app.ts",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@vouchcard/db": "workspace:*",
+    "@vouchcard/request-auth": "workspace:*",
+    "@vouchcard/unlock-store": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1",
+    "playwright": "1.66.1",
+    "tsx": "^4.23.16",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "@vouchcard/card-simulator": "workspace:*",
+    "@vouchcard/intent-gatekeeper": "workspace:*",
+    "@vouchcard/jit-auth-engine": "workspace:*",
+    "@vouchcard/ledger-service": "workspace:*",
+    "@vouchcard/mandate-dsl": "workspace:*",
+    "@vouchcard/rail-adapters": "workspace:*",
+    "@vouchcard/settlement-service": "workspace:*",
+    "vitest": "^5.1.2"
+  }
+}

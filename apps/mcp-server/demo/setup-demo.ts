@@ -8,6 +8,8 @@ import { generateKeyPair, signMandate, SUGGESTED_BLOCKED_MCCS } from '@vouchcard
 import { sealKey } from './keyfile';
 
 export const SELLER_HOST = '127.0.0.1:4006';
+/** The demo shop: the only one the trial's proxy may pay. */
+export const SHOP_ORIGIN = 'http://127.0.0.1:4009';
 const USD = 1_000_000n;
 const usd = (dollars: number) => String(BigInt(dollars) * USD);
 const app = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
@@ -50,6 +52,7 @@ export async function setupDemo(options: { db: Db; ledger: Ledger; dir: string; 
   const write = (name: string, content: string) => writeFileSync(join(dir, name), content, { mode: 0o600, flag: 'wx' });
   write('agent-key.pem', agent.privateKeyPem);
   write('principal-key.json', sealKey(principal.privateKeyPem, passphrase));
+  write('proxy.env', `PROXY_SHOPS=${SHOP_ORIGIN}\n`);
   write('demo.json', JSON.stringify({ orgId, principalId, mandateId }, null, 2));
   const env = { VOUCHCARD_ORG_ID: orgId, VOUCHCARD_AGENT_DID: did, VOUCHCARD_AGENT_KEY_FILE: join(dir, 'agent-key.pem') };
   write('mcp.json', JSON.stringify({

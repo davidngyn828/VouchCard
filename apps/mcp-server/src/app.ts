@@ -136,6 +136,26 @@ function tools(service: Vouchcard, pay: ReturnType<typeof payer>): McpServer {
     ({ clearanceId }) => answer(async () => clearance(await service.call('gatekeeper', 'GET', `/v1/intents/${clearanceId}`))),
   );
 
+  const CHECKOUTS = [
+    ['autofill_checkout', 'autofill', 'Pay a cleared purchase on the shop’s checkout page. A browser you cannot see fills in the card.'],
+    ['execute_tokenized_checkout', 'token', 'Pay a cleared purchase at a shop that takes the card token directly.'],
+  ] as const;
+  for (const [name, method, what] of CHECKOUTS) {
+    server.registerTool(
+      name,
+      {
+        description: `${what} Only shops your principal has listed. Returns paid, declined or not_attempted with reasons, or `
+          + 'unknown. The outcome comes from VouchCard’s own records, not from the shop. unknown means call again later: '
+          + 'it cannot pay twice. Do not make a second purchase for it.',
+        inputSchema: z.object({ clearanceId: z.uuid(), checkoutUrl: z.string().max(2000) }),
+      },
+      (input) => answer(async () => {
+        const { status, reasons } = await service.call('proxy', 'POST', '/v1/checkouts', { ...input, method });
+        return { status, ...(reasons ? { reasons } : {}) };
+      }),
+    );
+  }
+
   server.registerTool(
     'pay_x402_resource',
     {

@@ -18,7 +18,8 @@ const env = (keyFile: string) =>
 test('loads the key and defaults', () => {
   const keys = generateKeyPair();
   expect(loadConfig(env(file('ok.pem', keys.privateKeyPem)))).toMatchObject({
-    agentKeyPem: keys.privateKeyPem, gatekeeperUrl: 'http://127.0.0.1:4001', paymentUrl: 'http://127.0.0.1:4004', localHosts: [],
+    agentKeyPem: keys.privateKeyPem, gatekeeperUrl: 'http://127.0.0.1:4001', paymentUrl: 'http://127.0.0.1:4004', proxyUrl: 'http://127.0.0.1:4007',
+    localHosts: [],
   });
 });
 

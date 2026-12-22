@@ -1,4 +1,4 @@
-import { cardTransactions, virtualCards, type Db } from '@vouchcard/db';
+import { authorizationRefusals, cardTransactions, virtualCards, type Db } from '@vouchcard/db';
 import { HoldClosedError, type Ledger } from '@vouchcard/ledger-service';
 import { hashRequest } from '@vouchcard/mandate-dsl';
 import { simulatedIssuer, type Authorization } from '@vouchcard/rail-adapters';
@@ -54,6 +54,16 @@ async function releaseHold(deps: Deps, orgId: string, txId: string, token: strin
     }
   }
   await quietly('freeing the unlock', () => deps.store.release(token, txId));
+}
+
+/** Why a charge on a known card was refused, for whoever asks what became of the clearance. */
+async function recordRefusal(deps: Deps, payload: Authorization, reasons: string[]): Promise<void> {
+  const [card] = await deps.db.select().from(virtualCards).where(eq(virtualCards.token, payload.cardToken));
+  if (!card) return;
+  await deps.db.insert(authorizationRefusals).values({
+    orgId: card.orgId, cardId: card.id, clearanceId: card.clearanceId, issuerProvider: PROVIDER,
+    issuerTxId: payload.transactionId, reasons, amountMicros: payload.amountMicros,
+  }).onConflictDoNothing();
 }
 
 /** A transaction seen before. It never approves anything that was not already approved. */
@@ -124,6 +134,17 @@ async function decide(deps: Deps, payload: Authorization, deadline: Deadline): P
     return answer;
   };
 
+  // Refusals before the transaction has a row. Never awaited: a slow write must not turn the reason into TIMEOUT.
+  const record = (...reasons: string[]) => void quietly('recording the refusal', () => recordRefusal(deps, payload, reasons));
+  const turnDown = (reason: string) => {
+    record(reason);
+    return refuse(reason);
+  };
+  const outOfTime = () => {
+    record('TIMEOUT');
+    return declined('TIMEOUT');
+  };
+
   let cached;
   try {
     cached = await deps.store.getDecision(txId);
@@ -139,18 +160,18 @@ async function decide(deps: Deps, payload: Authorization, deadline: Deadline): P
   if (seen) return resolveExisting(deps, seen, fingerprint, token);
 
   const unlock: Unlock | undefined = await deps.store.get(token);
-  if (!unlock) return refuse('NO_UNLOCK');
-  if (amount > BigInt(unlock.maxMicros)) return refuse('OVER_MAXIMUM');
-  if (!merchantMatches(unlock.merchant, payload.descriptor)) return refuse('MERCHANT_MISMATCH');
+  if (!unlock) return turnDown('NO_UNLOCK');
+  if (amount > BigInt(unlock.maxMicros)) return turnDown('OVER_MAXIMUM');
+  if (!merchantMatches(unlock.merchant, payload.descriptor)) return turnDown('MERCHANT_MISMATCH');
   // Settlement closes a card when a capture or reversal gets here first.
   const cardOpen = async () => {
     const [card] = await deps.db.select({ status: virtualCards.status }).from(virtualCards)
       .where(eq(virtualCards.id, unlock.cardId));
     return card?.status === 'ACTIVE';
   };
-  if (!(await cardOpen())) return refuse('CARD_CLOSED');
-  if (deadline.passed()) return declined('TIMEOUT');
-  if (!(await deps.store.claim(token, txId))) return refuse('UNLOCK_CLAIMED');
+  if (!(await cardOpen())) return turnDown('CARD_CLOSED');
+  if (deadline.passed()) return outOfTime();
+  if (!(await deps.store.claim(token, txId))) return turnDown('UNLOCK_CLAIMED');
 
   // The durable marker comes before the hold, so no hold can exist without a record of it.
   const [created] = await deps.db.insert(cardTransactions).values({

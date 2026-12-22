@@ -21,6 +21,11 @@
   "devDependencies": {
     "@modelcontextprotocol/client": "2.6.0",
     "@types/pg": "^8.23.1",
+    "@vouchcard/card-simulator": "workspace:*",
+    "@vouchcard/enclave-proxy": "workspace:*",
+    "@vouchcard/jit-auth-engine": "workspace:*",
+    "@vouchcard/settlement-service": "workspace:*",
+    "fastify": "^5.12.10",
     "@vouchcard/db": "workspace:*",
     "@vouchcard/intent-gatekeeper": "workspace:*",
     "@vouchcard/ledger-service": "workspace:*",
