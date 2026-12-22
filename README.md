@@ -50,11 +50,39 @@ Requests to the gatekeeper are signed with the caller's Ed25519 key (`signReques
 - The cart is reported by the agent. The checks confirm that the charge matches the cleared merchant and maximum, not that the goods are what the agent said.
 - The issuer is simulated; there is no real card network yet.
 - A card declined before it claims an unlock is recorded in Redis only, for 24 hours.
-- If the webhook process dies between placing a hold and recording it, the hold stays until the issuer retries. Automatic expiry comes in Phase 3.
+- If the webhook process dies between placing a hold and recording it, the sweep releases it after 5 minutes.
+
+## Phase 3, part 1: card lifecycle
+
+- `packages/rail-adapters`: the issuer interface and the simulated issuer.
+- `apps/settlement-service`: applies captures, reversals and refunds to the ledger (port 4003).
+- `temporal/workflows`: every 15 minutes, releases holds nobody will finish.
+
+```sh
+pnpm --filter @vouchcard/settlement-service start   # DATABASE_URL, WEBHOOK_SECRET
+pnpm --filter @vouchcard/workflows start            # DATABASE_URL, TEMPORAL_ADDRESS
+```
+
+`POST /webhooks/issuer/events` is signed like the authorization webhook.
+
+| Field | `capture` | `reversal` | `refund` |
+|---|---|---|---|
+| `type`, `event_id`, `card_token` | required | required | required |
+| `amount_cents` | required | optional (all that remains) | required |
+| `authorization_id` | required | required | optional |
+| `final` (default `true`) | optional | not allowed | not allowed |
+
+It answers 200 with `outcome` (`POSTED`, `NOOP` or `UNMATCHED`) once recorded, 409 if an event ID is reused with different content, and 503 when the issuer should send it again.
+
+- A capture with no approval behind it is still posted: the money has moved.
+- A capture or reversal that arrives before its authorization closes the card.
+- A refund larger than what is owed leaves a credit balance (negative receivables). It does not restore the mandate's daily or monthly budget.
+- Holds are released after 7 days; authorizations left unfinished after 5 minutes.
+- `UNMATCHED` events are stored in `card_events` for a person to look at. There is no screen for them yet.
 
 ## Running the tests
 
-Needs Node 24, pnpm and Docker (PostgreSQL and Redis).
+Needs Node 24, pnpm and Docker (PostgreSQL, Redis and Temporal). The first test run downloads Temporal's test servers.
 
 ```sh
 pnpm install

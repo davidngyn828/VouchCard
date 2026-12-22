@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@11.9.0",
   "scripts": {
-    "db:up": "docker compose up -d --wait postgres redis",
+    "db:up": "docker compose up -d --wait postgres redis temporal",
     "test": "turbo run test --concurrency=1",
     "typecheck": "turbo run typecheck"
   },

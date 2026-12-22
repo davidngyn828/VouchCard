@@ -245,3 +245,30 @@ describe('database invariants', () => {
     ).rejects.toThrow(/check constraint/);
   });
 });
+
+describe('card events', () => {
+  const insert = () =>
+    app.query(
+      `insert into card_events (id, provider, event_id, type, fingerprint, payload) values ($1, 'simulated', $2, 'capture', 'f', '{}')`,
+      [randomUUID(), randomUUID()],
+    );
+
+  test('the app role may record an event and set its outcome only', async () => {
+    await insert();
+    await app.query(`update card_events set outcome = 'POSTED', flags = '{X}', org_id = null, ledger_tx_id = null`);
+    await expect(app.query(`update card_events set fingerprint = 'other'`)).rejects.toThrow(/permission denied/);
+    await expect(app.query('delete from card_events')).rejects.toThrow(/permission denied/);
+  });
+
+  test('receivables may be negative but held may not', async () => {
+    const { org } = await seedAccounts(app);
+    const balances = (held: number, receivable: number) =>
+      app.query(
+        `insert into credit_balances (org_id, currency, limit_micros, available_micros, held_micros, receivable_micros)
+         values ($1, 'USD', 100, $2, $3, $4)`,
+        [org, 100 - held - receivable, held, receivable],
+      );
+    await expect(balances(-1, 0)).rejects.toThrow(/balances_non_negative/);
+    await balances(0, -10);
+  });
+});

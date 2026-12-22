@@ -36,6 +36,20 @@
       "when": 1797932487247,
       "tag": "0004_clearance_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797934123999,
+      "tag": "0005_card_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797934124642,
+      "tag": "0006_card_event_grants",
+      "breakpoints": true
     }
   ]
 }

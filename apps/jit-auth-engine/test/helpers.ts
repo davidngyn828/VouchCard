@@ -1,13 +1,13 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { agentIdentities, cardTransactions, createDb, holds, intentClearances, virtualCards } from '@vouchcard/db';
 import { TEST_APP_URL, TEST_REDIS_URL } from '@vouchcard/db/testing';
+import { signWebhook } from '@vouchcard/rail-adapters';
 import { createLedger } from '@vouchcard/ledger-service';
 import { generateKeyPair, signMandate, type Mandate } from '@vouchcard/mandate-dsl';
 import { createRedis, normalizeMerchant, unlockStore, type Unlock } from '@vouchcard/unlock-store';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect } from 'vitest';
 import { buildApp, type Deps } from '../src/app';
-import { signWebhook } from '../src/hmac';
 
 export const { db, close } = createDb(TEST_APP_URL, 40);
 export const redis = createRedis(TEST_REDIS_URL);

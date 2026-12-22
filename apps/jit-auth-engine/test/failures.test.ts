@@ -1,8 +1,10 @@
 import { cardTransactions } from '@vouchcard/db';
 import { hashRequest } from '@vouchcard/mandate-dsl';
+import { simulatedIssuer } from '@vouchcard/rail-adapters';
+import { virtualCards } from '@vouchcard/db';
+import { eq } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
 import type { Deps } from '../src/app';
-import { authSchema } from '../src/payload';
 import { redis, USD, world } from './helpers';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -72,16 +74,17 @@ describe('failures decline and leave no hold', () => {
   test('a retry after a crash between hold and record releases and declines', async () => {
     const w = await world();
     const { token, clearanceId } = await w.cleared();
-    const body = authSchema.parse(w.payload(token));
+    const body = w.payload(token);
+    const parsed = simulatedIssuer.parseAuthorization(body)!;
     const hold = await w.ledger.reserveHold({
-      orgId: w.orgId, idempotencyKey: `auth:simulated:${body.transaction_id}`, mandateId: w.mandateId,
+      orgId: w.orgId, idempotencyKey: `auth:simulated:${parsed.transactionId}`, mandateId: w.mandateId,
       agentDid: w.did, amount: 412n * USD, currency: 'USD', mcc: '5734', clearanceId,
     });
     const { db, store } = await import('./helpers');
     await db.insert(cardTransactions).values({
       orgId: w.orgId, cardId: (await store.get(token))!.cardId, clearanceId, issuerProvider: 'simulated',
-      issuerTxId: body.transaction_id, state: 'PENDING', fingerprint: hashRequest(body), mcc: '5734',
-      merchantDescriptor: 'ACME', amountMicros: 412n * USD, payload: body,
+      issuerTxId: parsed.transactionId, state: 'PENDING', fingerprint: hashRequest(parsed.raw), mcc: '5734',
+      merchantDescriptor: 'ACME', amountMicros: 412n * USD, payload: parsed.raw,
     });
     expect(hold.status).toBe('POSTED');
     expect(await w.auth(body)).toEqual({ result: 'DECLINED', reasons: ['INTERRUPTED'] });
@@ -101,6 +104,9 @@ describe('failures decline and leave no hold', () => {
     const { token } = await w.cleared();
     expect((await w.auth(w.payload(token))).result).toBe('APPROVED');
     await redis.hdel(`vouch:unlock:${token}`, 'claimedBy');
+    // Reopen the card too, so the ledger's own guard is what is being tested.
+    const { db } = await import('./helpers');
+    await db.update(virtualCards).set({ status: 'ACTIVE' }).where(eq(virtualCards.token, token));
     expect((await w.auth(w.payload(token))).reasons).toEqual(['CLEARANCE_ALREADY_USED']);
     expect((await w.balances()).held).toBe(412n * USD);
   });

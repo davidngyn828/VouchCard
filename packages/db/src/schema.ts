@@ -60,7 +60,7 @@ export const creditBalances = pgTable('credit_balances', {
   primaryKey({ columns: [t.orgId, t.currency] }),
   check('balances_currency', sql`${t.currency} = 'USD'`),
   check('balances_invariant', sql`${t.limitMicros} = ${t.availableMicros} + ${t.heldMicros} + ${t.receivableMicros}`),
-  check('balances_non_negative', sql`${t.limitMicros} >= 0 and ${t.heldMicros} >= 0 and ${t.receivableMicros} >= 0`),
+  check('balances_non_negative', sql`${t.limitMicros} >= 0 and ${t.heldMicros} >= 0`),
 ]);
 
 export const ledgerAccounts = pgTable('ledger_accounts', {
@@ -191,4 +191,25 @@ export const cardTransactions = pgTable('card_transactions', {
 }, (t) => [
   unique().on(t.issuerProvider, t.issuerTxId),
   check('card_tx_state', sql`${t.state} in ('PENDING','AUTHORIZED','DECLINED')`),
+]);
+
+export const cardEvents = pgTable('card_events', {
+  id: id(),
+  provider: text('provider').notNull(),
+  eventId: text('event_id').notNull(),
+  type: text('type').notNull(),
+  fingerprint: text('fingerprint').notNull(),
+  orgId: uuid('org_id').references(() => organizations.id),
+  authorizationId: text('authorization_id'),
+  amountMicros: bigint('amount_micros', { mode: 'bigint' }),
+  /** Empty while the event is being posted. */
+  outcome: text('outcome', { enum: ['POSTED', 'NOOP', 'UNMATCHED'] }),
+  flags: text('flags').array().notNull().default(sql`'{}'::text[]`),
+  ledgerTxId: uuid('ledger_tx_id'),
+  payload: jsonb('payload').notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  unique().on(t.provider, t.eventId),
+  check('card_event_type', sql`${t.type} in ('capture','reversal','refund')`),
+  check('card_event_outcome', sql`${t.outcome} in ('POSTED','NOOP','UNMATCHED')`),
 ]);

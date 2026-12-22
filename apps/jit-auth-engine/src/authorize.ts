@@ -1,11 +1,11 @@
 import { cardTransactions, virtualCards, type Db } from '@vouchcard/db';
-import type { Ledger } from '@vouchcard/ledger-service';
+import { HoldClosedError, type Ledger } from '@vouchcard/ledger-service';
 import { hashRequest } from '@vouchcard/mandate-dsl';
+import { simulatedIssuer, type Authorization } from '@vouchcard/rail-adapters';
 import { merchantMatches, type Unlock, type UnlockStore, safeError } from '@vouchcard/unlock-store';
 import { and, eq, inArray } from 'drizzle-orm';
-import { toMicros, type AuthPayload } from './payload';
 
-const PROVIDER = 'simulated';
+const PROVIDER = simulatedIssuer.provider;
 
 export type Deps = { db: Db; ledger: Ledger; store: UnlockStore; secret: string; now?: () => Date; deadlineMs?: number };
 export type Answer = { result: 'APPROVED' | 'DECLINED'; reasons: string[] };
@@ -46,13 +46,20 @@ async function markDeclined(deps: Deps, txId: string, from: State[], reasons: st
 async function releaseHold(deps: Deps, orgId: string, txId: string, token: string): Promise<void> {
   const hold = await deps.ledger.findOperation({ orgId, idempotencyKey: holdKey(txId) });
   if (hold?.holdId) {
-    await deps.ledger.releaseHold({ orgId, idempotencyKey: releaseKey(txId), holdId: hold.holdId });
+    try {
+      await deps.ledger.releaseHold({ orgId, idempotencyKey: releaseKey(txId), holdId: hold.holdId });
+    } catch (error) {
+      // Settlement or the sweep closed it first: there is nothing left to release.
+      if (!(error instanceof HoldClosedError)) throw error;
+    }
   }
   await quietly('freeing the unlock', () => deps.store.release(token, txId));
 }
 
 /** A transaction seen before. It never approves anything that was not already approved. */
 async function resolveExisting(deps: Deps, row: TxRow, fingerprint: string, token: string): Promise<Answer> {
+  // Settlement got here before the authorization did.
+  if (row.fingerprint === 'closed') return declined(...row.reasons);
   if (row.fingerprint !== fingerprint) return declined('TRANSACTION_CHANGED');
   let current = row;
   if (current.state === 'PENDING') {
@@ -80,7 +87,7 @@ async function compensate(deps: Deps, orgId: string, txId: string, token: string
 /** `commit` stops the clock; it fails if the decline has already been sent. */
 type Deadline = { passed: () => boolean; commit: () => boolean };
 
-export async function authorize(deps: Deps, payload: AuthPayload): Promise<Answer> {
+export async function authorize(deps: Deps, payload: Authorization): Promise<Answer> {
   let passed = false;
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<Answer>((resolve) => {
@@ -103,11 +110,11 @@ export async function authorize(deps: Deps, payload: AuthPayload): Promise<Answe
   }
 }
 
-async function decide(deps: Deps, payload: AuthPayload, deadline: Deadline): Promise<Answer> {
-  const txId = payload.transaction_id;
-  const token = payload.card_token;
-  const fingerprint = hashRequest(payload);
-  const amount = toMicros(payload.amount_cents);
+async function decide(deps: Deps, payload: Authorization, deadline: Deadline): Promise<Answer> {
+  const txId = payload.transactionId;
+  const token = payload.cardToken;
+  const fingerprint = hashRequest(payload.raw);
+  const amount = payload.amountMicros;
 
   const remember = (answer: Answer) =>
     quietly('caching the decision', () => deps.store.putDecision(txId, { fingerprint, ...answer }));
@@ -134,15 +141,22 @@ async function decide(deps: Deps, payload: AuthPayload, deadline: Deadline): Pro
   const unlock: Unlock | undefined = await deps.store.get(token);
   if (!unlock) return refuse('NO_UNLOCK');
   if (amount > BigInt(unlock.maxMicros)) return refuse('OVER_MAXIMUM');
-  if (!merchantMatches(unlock.merchant, payload.merchant.descriptor)) return refuse('MERCHANT_MISMATCH');
+  if (!merchantMatches(unlock.merchant, payload.descriptor)) return refuse('MERCHANT_MISMATCH');
+  // Settlement closes a card when a capture or reversal gets here first.
+  const cardOpen = async () => {
+    const [card] = await deps.db.select({ status: virtualCards.status }).from(virtualCards)
+      .where(eq(virtualCards.id, unlock.cardId));
+    return card?.status === 'ACTIVE';
+  };
+  if (!(await cardOpen())) return refuse('CARD_CLOSED');
   if (deadline.passed()) return declined('TIMEOUT');
   if (!(await deps.store.claim(token, txId))) return refuse('UNLOCK_CLAIMED');
 
   // The durable marker comes before the hold, so no hold can exist without a record of it.
   const [created] = await deps.db.insert(cardTransactions).values({
     orgId: unlock.orgId, cardId: unlock.cardId, clearanceId: unlock.clearanceId, issuerProvider: PROVIDER,
-    issuerTxId: txId, state: 'PENDING', fingerprint, mcc: payload.merchant.mcc,
-    merchantDescriptor: payload.merchant.descriptor, amountMicros: amount, payload,
+    issuerTxId: txId, state: 'PENDING', fingerprint, mcc: payload.mcc,
+    merchantDescriptor: payload.descriptor, amountMicros: amount, payload: payload.raw,
   }).onConflictDoNothing().returning();
   if (!created) return resolveExisting(deps, (await findTx(deps, txId))!, fingerprint, token);
 
@@ -154,10 +168,13 @@ async function decide(deps: Deps, payload: AuthPayload, deadline: Deadline): Pro
 
   try {
     if (deadline.passed()) return await undo('TIMEOUT');
+    // Again, now that the row exists: settlement either closed the card before this read,
+    // or will find the row and decline it.
+    if (!(await cardOpen())) return await undo('CARD_CLOSED');
 
     const hold = await deps.ledger.reserveHold({
       orgId: unlock.orgId, idempotencyKey: holdKey(txId), mandateId: unlock.mandateId, agentDid: unlock.agentDid,
-      amount, currency: payload.currency, mcc: payload.merchant.mcc, firstTimeMerchant: unlock.firstTimeMerchant,
+      amount, currency: payload.currency, mcc: payload.mcc, firstTimeMerchant: unlock.firstTimeMerchant,
       approvalRef: unlock.approvalRef, clearanceId: unlock.clearanceId,
     });
     if (hold.status !== 'POSTED') {
