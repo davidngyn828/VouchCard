@@ -49,9 +49,23 @@ export async function sweep(deps: Deps): Promise<SweepResult> {
     'orphan',
   );
 
+  // A micro-payment's hold belongs to its payment: it was reserved under the key `x402:{payment id}`.
+  const paymentIn = (states: string) => sql`exists (
+    select 1 from ledger_transactions l join payments p on l.idempotency_key = 'x402:' || p.id::text and p.org_id = l.org_id
+    where l.hold_id = ${holds.id} and p.state in ${sql.raw(states)})`;
+
+  // Left behind by a payment that was given up.
+  result.orphaned += await release(
+    await db.select(which).from(holds).where(and(eq(holds.status, 'OPEN'), paymentIn("('FREED','REFUSED')"))),
+    'orphan',
+  );
+
   result.expired = await release(
-    await db.select(which).from(holds)
-      .where(and(eq(holds.status, 'OPEN'), lt(holds.createdAt, new Date(now - HOLD_EXPIRY_MS)))),
+    await db.select(which).from(holds).where(and(
+      eq(holds.status, 'OPEN'), lt(holds.createdAt, new Date(now - HOLD_EXPIRY_MS)),
+      // However old, a payment that may still be collected keeps its money.
+      sql`not ${paymentIn("('RECEIVED','SIGNED')")}`,
+    )),
     'expire',
   );
   return result;

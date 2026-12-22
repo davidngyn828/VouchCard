@@ -14,6 +14,7 @@
     "@temporalio/workflow": "^1.28.0",
     "@vouchcard/db": "workspace:*",
     "@vouchcard/ledger-service": "workspace:*",
+    "@vouchcard/rail-adapters": "workspace:*",
     "@vouchcard/unlock-store": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1"
@@ -22,6 +23,7 @@
     "@temporalio/testing": "^1.28.0",
     "@types/pg": "^8.23.1",
     "@vouchcard/mandate-dsl": "workspace:*",
+    "@vouchcard/payment-service": "workspace:*",
     "tsx": "^4.23.16",
     "vitest": "^5.1.2"
   }

@@ -1,7 +1,7 @@
 import { intentClearances, mandates, principalKeys } from '@vouchcard/db';
 import { hashRequest } from '@vouchcard/mandate-dsl';
 import { and, eq } from 'drizzle-orm';
-import type { Actor } from './auth';
+import type { Actor } from '@vouchcard/request-auth';
 import { clock, HttpError, type Deps } from './context';
 import { view, type ClearanceRow, type ClearanceView } from './view';
 

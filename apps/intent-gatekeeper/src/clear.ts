@@ -2,7 +2,7 @@ import { cardTransactions, intentClearances, mandates } from '@vouchcard/db';
 import { hashRequest, parseMicros, type SignedMandate } from '@vouchcard/mandate-dsl';
 import { normalizeMerchant } from '@vouchcard/unlock-store';
 import { and, eq } from 'drizzle-orm';
-import type { Actor } from './auth';
+import type { Actor } from '@vouchcard/request-auth';
 import { clock, HttpError, type Deps } from './context';
 import { issue, setStatus } from './issue';
 import { maxCharge, type ClearRequest } from './schema';

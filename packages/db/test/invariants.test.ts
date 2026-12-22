@@ -272,3 +272,46 @@ describe('card events', () => {
     await balances(0, -10);
   });
 });
+
+describe('x402 payments', () => {
+  async function seedPayment() {
+    const org = randomUUID();
+    const agent = randomUUID();
+    await app.query('insert into organizations (id, name) values ($1, $2)', [org, 'test']);
+    await app.query(`insert into agent_identities (id, org_id, did, name) values ($1, $2, $3, 'a')`, [agent, org, randomUUID()]);
+    const insert = (key: string, state = 'RECEIVED') =>
+      app.query(
+        `insert into payments (id, org_id, agent_id, mandate_id, idempotency_key, request_hash, network, asset, payer, pay_to,
+           amount_micros, nonce, valid_before, state)
+         values ($1, $2, $3, $4, $5, 'h', 'eip155:84532', '0xa', '0xp', '0xt', 4000, $6, now(), $7)`,
+        [randomUUID(), org, agent, randomUUID(), key, randomUUID(), state],
+      );
+    return { org, insert };
+  }
+
+  test('one payment per idempotency key, known states only', async () => {
+    const { insert } = await seedPayment();
+    await insert('k');
+    await expect(insert('k')).rejects.toThrow(/duplicate key/);
+    await expect(insert('other', 'SENT')).rejects.toThrow(/payment_state/);
+  });
+
+  test('the app role may move a payment on but not change its terms', async () => {
+    const { org, insert } = await seedPayment();
+    await insert('k');
+    await app.query(`update payments set state = 'SIGNED', header = 'x', reasons = '{X}', hold_id = null where org_id = $1`, [org]);
+    for (const set of ['amount_micros = 1', `pay_to = '0xz'`, `valid_before = now()`, `nonce = 'n'`]) {
+      await expect(app.query(`update payments set ${set} where org_id = $1`, [org])).rejects.toThrow(/permission denied/);
+    }
+    await expect(app.query('delete from payments')).rejects.toThrow(/permission denied/);
+  });
+
+  test('a used nonce is recorded once and never removed', async () => {
+    const nonce = randomUUID();
+    const use = () =>
+      app.query(`insert into simulated_chain_uses (network, asset, payer, nonce) values ('n', 'a', 'p', $1)`, [nonce]);
+    await use();
+    await expect(use()).rejects.toThrow(/duplicate key/);
+    await expect(app.query('delete from simulated_chain_uses')).rejects.toThrow(/permission denied/);
+  });
+});

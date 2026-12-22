@@ -13,6 +13,8 @@ export type SpendContext = {
   spentThisMonth: Micros;
   revoked: boolean;
   firstTimeMerchant?: boolean;
+  /** The address being paid, lowercase. Micro-payments only. */
+  payee?: string;
 };
 
 export type Reason =
@@ -57,7 +59,8 @@ export function evaluateMandate(signed: unknown, publicKeyPem: string, ctx: Spen
   const escalations: Reason[] = [];
   const { amount_over, first_time_merchant } = m.escalation;
   if (amount_over !== undefined && ctx.amount > parseMicros(amount_over)) escalations.push('ESCALATE_AMOUNT');
-  if (first_time_merchant && ctx.firstTimeMerchant !== false) escalations.push('ESCALATE_FIRST_MERCHANT');
+  const listed = ctx.payee !== undefined && m.allowed_payees?.includes(ctx.payee) === true;
+  if (first_time_merchant && ctx.firstTimeMerchant !== false && !listed) escalations.push('ESCALATE_FIRST_MERCHANT');
   return escalations.length > 0
     ? { decision: 'ESCALATE', reasons: escalations }
     : { decision: 'ALLOW', reasons: [] };

@@ -26,6 +26,8 @@ export const mandateSchema = z.strictObject({
   blocked_mccs: z.array(mcc),
   allowed_currencies: z.tuple([z.literal('USD')]),
   allow_micro: z.boolean().optional(),
+  /** Seller addresses, lowercase, that never count as first-time for micro-payments. Blocks nobody. */
+  allowed_payees: z.array(z.string().regex(/^0x[0-9a-f]{40}$/)).optional(),
   expires_at: z.iso.datetime(),
   semantic_objective: z.string().min(1),
   escalation: z.strictObject({

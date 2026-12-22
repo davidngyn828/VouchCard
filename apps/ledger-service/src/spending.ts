@@ -20,9 +20,12 @@ export type SpendOp = OpBase & {
 export const reserveHold = (ctx: Ctx, op: SpendOp & { mcc: string; clearanceId?: string }) =>
   spend(ctx, op, 'RESERVE_HOLD', 'card', op.mcc, op.clearanceId);
 
+/** A micro-payment reserved now and captured once it is known to have happened. */
+export const reserveMicroHold = (ctx: Ctx, op: SpendOp & { payee: string }) => spend(ctx, op, 'RESERVE_HOLD', 'micro');
+
 export const microDebit = (ctx: Ctx, op: SpendOp) => spend(ctx, op, 'MICRO_DEBIT', 'micro');
 
-type Check = Pick<SpendOp, 'mandateId' | 'agentDid' | 'amount' | 'currency' | 'firstTimeMerchant'> & { orgId: string };
+type Check = Pick<SpendOp, 'mandateId' | 'agentDid' | 'amount' | 'currency' | 'firstTimeMerchant'> & { orgId: string; payee?: string };
 
 /** Every reason a spend would be refused. Shared by the real operations and the preview. */
 async function assess(tx: Tx, check: Check, channel: 'card' | 'micro', mcc: string | undefined, available: Micros, now: Date) {
@@ -32,9 +35,9 @@ async function assess(tx: Tx, check: Check, channel: 'card' | 'micro', mcc: stri
   const [agent] = await tx.select().from(agentIdentities).where(eq(agentIdentities.id, mandate.agentId));
 
   const spent = await spendFor(tx, mandate.chainId, now);
-  const { agentDid, amount, currency, firstTimeMerchant } = check;
+  const { agentDid, amount, currency, firstTimeMerchant, payee } = check;
   const evaluation = evaluateMandate(mandate.document, key!.publicKey, {
-    now, agentDid, amount, currency, channel, mcc, firstTimeMerchant,
+    now, agentDid, amount, currency, channel, mcc, firstTimeMerchant, payee,
     spentToday: spent.today,
     spentThisMonth: spent.month,
     revoked: mandate.revokedAt !== null,
@@ -66,15 +69,15 @@ export async function previewSpend(
 
 async function spend(
   ctx: Ctx,
-  op: SpendOp,
+  op: SpendOp & { payee?: string },
   type: 'RESERVE_HOLD' | 'MICRO_DEBIT',
   channel: 'card' | 'micro',
   mcc?: string,
   clearanceId?: string,
 ): Promise<OpResult> {
   assertAmount(op.amount);
-  const { mandateId, agentDid, amount, currency, firstTimeMerchant, approvalRef } = op;
-  const hashInput = { mandateId, agentDid, amount, currency, mcc, firstTimeMerchant, approvalRef, clearanceId };
+  const { mandateId, agentDid, amount, currency, firstTimeMerchant, approvalRef, payee } = op;
+  const hashInput = { mandateId, agentDid, amount, currency, mcc, firstTimeMerchant, approvalRef, clearanceId, payee };
 
   return runOperation(ctx, { op, type, hashInput }, async (tx, balances, now) => {
     const { denials, evaluation } = await assess(tx, op, channel, mcc, balances.available, now);

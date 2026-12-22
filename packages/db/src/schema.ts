@@ -213,3 +213,41 @@ export const cardEvents = pgTable('card_events', {
   check('card_event_type', sql`${t.type} in ('capture','reversal','refund')`),
   check('card_event_outcome', sql`${t.outcome} in ('POSTED','NOOP','UNMATCHED')`),
 ]);
+
+export const payments = pgTable('payments', {
+  id: id(),
+  orgId: orgId(),
+  agentId: uuid('agent_id').notNull().references(() => agentIdentities.id),
+  // Not a foreign key: a request naming someone else's or no mandate is still recorded as refused.
+  mandateId: uuid('mandate_id').notNull(),
+  idempotencyKey: text('idempotency_key').notNull(),
+  requestHash: text('request_hash').notNull(),
+  network: text('network').notNull(),
+  asset: text('asset').notNull(),
+  payer: text('payer').notNull(),
+  payTo: text('pay_to').notNull(),
+  amountMicros: micros('amount_micros'),
+  nonce: text('nonce').notNull(),
+  validBefore: at('valid_before').notNull(),
+  holdId: uuid('hold_id'),
+  state: text('state', { enum: ['RECEIVED', 'REFUSED', 'SIGNED', 'PAID', 'FREED'] }).notNull(),
+  reasons: text('reasons').array().notNull().default(sql`'{}'::text[]`),
+  /** The signed payment header. Whoever holds it can collect the money: never log it. */
+  header: text('header'),
+  createdAt: createdAt(),
+}, (t) => [
+  unique().on(t.orgId, t.agentId, t.idempotencyKey),
+  check('payment_state', sql`${t.state} in ('RECEIVED','REFUSED','SIGNED','PAID','FREED')`),
+  index('payments_open').on(t.state).where(sql`${t.state} in ('RECEIVED','SIGNED')`),
+  index('payments_payee').on(t.orgId, t.payTo),
+  index('payments_hold').on(t.holdId),
+]);
+
+/** The simulated blockchain: which authorization nonces have been spent. */
+export const chainUses = pgTable('simulated_chain_uses', {
+  network: text('network').notNull(),
+  asset: text('asset').notNull(),
+  payer: text('payer').notNull(),
+  nonce: text('nonce').notNull(),
+  createdAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.network, t.asset, t.payer, t.nonce] })]);

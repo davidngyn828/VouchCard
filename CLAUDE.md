@@ -22,14 +22,16 @@ TypeScript (ESM, strict), pnpm workspaces, Turborepo, Drizzle ORM, PostgreSQL 17
 | `apps/ledger-service` | Double-entry credit ledger | Phase 1 |
 | `packages/unlock-store` | Redis unlocks and merchant matching | Phase 2 |
 | `apps/settlement-service` | Captures, reversals and refunds | Phase 3 |
+| `apps/payment-service` | Signs x402 payments against a mandate | Phase 3 |
+| `packages/request-auth` | Signed agent and principal requests | Phase 3 |
 | `apps/api-gateway` | Public API, auth, idempotency | later |
 | `apps/intent-gatekeeper` | Async semantic check of cart against mandate | Phase 2 |
 | `apps/jit-auth-engine` | Card authorization webhook | Phase 2 |
 | `apps/mcp-server` | Agent-facing tools | later |
 | `apps/enclave-proxy` | PCI-isolated checkout filling | later |
 | `apps/web-console` | Dashboard and approvals | later |
-| `packages/rail-adapters` | Issuer interface and simulated issuer | Phase 3 |
-| `temporal/workflows` | Stale-hold sweep (statements later) | Phase 3 |
+| `packages/rail-adapters` | Issuer interface and simulated issuer; x402 formats, signing and simulated chain | Phase 3 |
+| `temporal/workflows` | Stale-hold sweep and x402 billing (statements later) | Phase 3 |
 
 ## Subsystems
 

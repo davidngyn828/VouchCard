@@ -1,3 +1,4 @@
+import { simulatedChain } from '@vouchcard/rail-adapters';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
@@ -14,7 +15,7 @@ describe('the sweep in Temporal', () => {
   test('expires an old hold, retrying an activity that fails once', async () => {
     const w = await world();
     const id = await w.hold();
-    const activities = createActivities({ db, ledger: w.ledger, now: later(8 * DAY) });
+    const activities = createActivities({ db, ledger: w.ledger, chain: simulatedChain(db), now: later(8 * DAY) });
     let attempts = 0;
     const env = await TestWorkflowEnvironment.createTimeSkipping();
     try {
@@ -41,7 +42,7 @@ describe('the sweep in Temporal', () => {
       expect((await handle.describe()).spec.intervals).toMatchObject([{ every: 15 * 60_000 }]);
       const worker = await Worker.create({
         connection: env.nativeConnection, taskQueue: TASK_QUEUE, workflowsPath,
-        activities: createActivities({ db, ledger: w.ledger, now: later(8 * DAY) }),
+        activities: createActivities({ db, ledger: w.ledger, chain: simulatedChain(db), now: later(8 * DAY) }),
       });
       await worker.runUntil(async () => {
         await handle.trigger();

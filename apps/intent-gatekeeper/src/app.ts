@@ -1,46 +1,21 @@
-import { safeError } from '@vouchcard/unlock-store';
-import Fastify, { type FastifyInstance } from 'fastify';
+import { authenticate, describeIssues, signedJsonApp } from '@vouchcard/request-auth';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { authenticate } from './auth';
 import { clear } from './clear';
 import { HttpError, type Deps } from './context';
 import { decide } from './decide';
 import { getClearance } from './read';
 import { clearRequestSchema } from './schema';
 
-declare module 'fastify' {
-  interface FastifyRequest {
-    rawBody?: string;
-  }
-}
-
 export function buildApp(deps: Deps): FastifyInstance {
-  const app = Fastify({ bodyLimit: 256 * 1024 });
-
-  // Signatures cover the bytes as sent, so keep them.
-  app.removeAllContentTypeParsers();
-  app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
-    request.rawBody = body as string;
-    try {
-      done(null, JSON.parse(body as string));
-    } catch {
-      done(new HttpError(400, 'invalid JSON'));
-    }
-  });
-
-  app.setErrorHandler((error, _request, reply) => {
-    const status = (error as { statusCode?: number }).statusCode ?? 500;
-    if (status >= 500) console.error('request failed:', safeError(error));
-    reply.status(status).send({ error: status >= 500 ? 'internal error' : (error as Error).message });
-  });
+  const app = signedJsonApp();
 
   app.post('/v1/intents/clear', async (request) => {
     const actor = await authenticate(deps, request);
     if (actor.kind !== 'agent') throw new HttpError(401, 'unauthorized');
     const parsed = clearRequestSchema.safeParse(request.body);
     if (!parsed.success) {
-      // Paths and messages only: never echo the values back.
-      throw new HttpError(400, parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.code === 'unrecognized_keys' ? 'unknown field' : i.message}`).join('; '));
+      throw new HttpError(400, describeIssues(parsed.error.issues));
     }
     return clear(deps, actor, parsed.data);
   });

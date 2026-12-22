@@ -1,7 +1,7 @@
 import { agentIdentities, intentClearances } from '@vouchcard/db';
 import { hashRequest, verifyDecision, type Decision } from '@vouchcard/mandate-dsl';
 import { and, eq, gt } from 'drizzle-orm';
-import type { Actor } from './auth';
+import type { Actor } from '@vouchcard/request-auth';
 import { clock, HttpError, type Deps } from './context';
 import { issue, setStatus } from './issue';
 import type { ClearRequest } from './schema';

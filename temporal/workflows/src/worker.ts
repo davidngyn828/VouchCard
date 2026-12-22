@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { createDb } from '@vouchcard/db';
 import { createLedger } from '@vouchcard/ledger-service';
+import { simulatedChain } from '@vouchcard/rail-adapters';
 import { Client, Connection } from '@temporalio/client';
 import { NativeConnection, Worker } from '@temporalio/worker';
 import { createActivities } from './activities';
@@ -17,6 +18,7 @@ const worker = await Worker.create({
   connection: await NativeConnection.connect({ address }),
   taskQueue: TASK_QUEUE,
   workflowsPath: fileURLToPath(new URL('./workflows.ts', import.meta.url)),
-  activities: createActivities({ db, ledger: createLedger({ db }) }),
+  // The only chain there is so far is the simulated one.
+  activities: createActivities({ db, ledger: createLedger({ db }), chain: simulatedChain(db) }),
 });
 await worker.run();

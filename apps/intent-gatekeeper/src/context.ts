@@ -14,8 +14,4 @@ export type Deps = {
 
 export const clock = (deps: Deps): Date => deps.now?.() ?? new Date();
 
-export class HttpError extends Error {
-  constructor(readonly statusCode: number, message: string) {
-    super(message);
-  }
-}
+export { HttpError } from '@vouchcard/request-auth';

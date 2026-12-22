@@ -13,6 +13,7 @@
     "@vouchcard/db": "workspace:*",
     "@vouchcard/ledger-service": "workspace:*",
     "@vouchcard/mandate-dsl": "workspace:*",
+    "@vouchcard/request-auth": "workspace:*",
     "@vouchcard/unlock-store": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",

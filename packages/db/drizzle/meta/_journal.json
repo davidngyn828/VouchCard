@@ -50,6 +50,20 @@
       "when": 1797934124642,
       "tag": "0006_card_event_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797936129608,
+      "tag": "0007_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797936130239,
+      "tag": "0008_payment_grants",
+      "breakpoints": true
     }
   ]
 }

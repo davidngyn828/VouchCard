@@ -1,0 +1,16 @@
+{
+  "name": "@vouchcard/request-auth",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@vouchcard/db": "workspace:*",
+    "@vouchcard/mandate-dsl": "workspace:*",
+    "@vouchcard/unlock-store": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.10"
+  }
+}

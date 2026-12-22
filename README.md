@@ -80,6 +80,39 @@ It answers 200 with `outcome` (`POSTED`, `NOOP` or `UNMATCHED`) once recorded, 4
 - Holds are released after 7 days; authorizations left unfinished after 5 minutes.
 - `UNMATCHED` events are stored in `card_events` for a person to look at. There is no screen for them yet.
 
+## Phase 3, part 2: x402 micro-payments
+
+- `apps/payment-service`: an agent sends a seller's `402` terms and gets back a signed payment header (port 4004).
+- `temporal/workflows`: every minute, bills each payment the chain shows as used and frees each one that expired unused.
+- `packages/request-auth`: the signed-request authentication the gatekeeper and payment service share.
+
+```sh
+pnpm --filter @vouchcard/payment-service start     # DATABASE_URL, WALLET_PRIVATE_KEY
+```
+
+`WALLET_PRIVATE_KEY` is `0x` and 64 hex digits. It is the platform's wallet: keep it out of the repository and out of logs.
+
+`POST /v1/payments` is signed with the agent's key, like the gatekeeper's requests.
+
+| Field | Value |
+|---|---|
+| `idempotencyKey` | the same key and terms return the same answer; the same key with other terms is 409 |
+| `mandateId` | the mandate to pay under |
+| `paymentRequired` | the seller's `PAYMENT-REQUIRED` header, as received |
+
+It answers `{paymentId, state, reasons, paymentSignature?}`. Send `paymentSignature` to the seller as `PAYMENT-SIGNATURE`. `REFUSED` carries the reasons; after `REFUSED` or `FREED`, use a new key.
+
+- Paid: USDC on Base Sepolia, x402 v2, `exact` scheme (EIP-3009). One USDC is billed as one dollar.
+- At most $1 per payment, whatever the mandate allows. Anything that would need approval is refused.
+- A signature is valid for the seller's `maxTimeoutSeconds`, at most 5 minutes. Unused money is freed one minute after that.
+- A mandate may list `allowed_payees` (lowercase addresses); those sellers do not count as first-time.
+
+### Limits
+
+- **The chain is simulated.** No money moves and nothing talks to a network.
+- The payment terms come from the agent. A hijacked agent can name its own wallet as the seller, and a blockchain has no chargeback. The mandate's limits, the $1 ceiling and first-time-seller refusal are the bounds.
+- Revoking a mandate does not cancel a payment already signed.
+
 ## Running the tests
 
 Needs Node 24, pnpm and Docker (PostgreSQL, Redis and Temporal). The first test run downloads Temporal's test servers.

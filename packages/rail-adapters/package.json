@@ -8,10 +8,14 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@vouchcard/db": "workspace:*",
     "@vouchcard/unlock-store": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "viem": "2.58.14",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/pg": "^8.23.1",
     "vitest": "^5.1.2"
   }
 }
