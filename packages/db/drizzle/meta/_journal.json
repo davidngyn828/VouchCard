@@ -15,6 +15,13 @@
       "when": 1797931438288,
       "tag": "0001_invariants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797932128439,
+      "tag": "0002_hardening",
+      "breakpoints": true
     }
   ]
 }

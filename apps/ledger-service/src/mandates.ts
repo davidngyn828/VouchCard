@@ -25,9 +25,6 @@ export async function registerMandate(ctx: Ctx, input: { orgId: string; signed: 
     const [agent] = await tx.select().from(agentIdentities)
       .where(and(eq(agentIdentities.orgId, orgId), eq(agentIdentities.did, mandate.agent_did)));
     if (!agent) throw new InvalidRequestError('unknown agent');
-    const [taken] = await tx.select({ id: mandates.id }).from(mandates).where(eq(mandates.id, mandate.mandate_id));
-    if (taken) throw new InvalidRequestError('mandate_id already registered');
-
     let chainId = mandate.mandate_id;
     if (mandate.supersedes) {
       const old = await findMandate(tx, orgId, mandate.supersedes);
@@ -39,7 +36,8 @@ export async function registerMandate(ctx: Ctx, input: { orgId: string; signed: 
       chainId = old.chainId;
     }
 
-    await tx.insert(mandates).values({
+    // Ids are unique across organizations. Let the insert decide, so a race reads the same as a repeat.
+    const inserted = await tx.insert(mandates).values({
       id: mandate.mandate_id,
       orgId,
       agentId: agent.id,
@@ -48,7 +46,8 @@ export async function registerMandate(ctx: Ctx, input: { orgId: string; signed: 
       chainId,
       supersedesId: mandate.supersedes,
       expiresAt: new Date(mandate.expires_at),
-    });
+    }).onConflictDoNothing().returning({ id: mandates.id });
+    if (inserted.length === 0) throw new InvalidRequestError('mandate_id already registered');
     return { mandateId: mandate.mandate_id };
   });
 }

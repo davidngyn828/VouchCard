@@ -128,6 +128,38 @@ describe('database invariants', () => {
   });
 
   test.each([
+    "update mandates set chain_id = gen_random_uuid()",
+    'update mandates set document = document',
+    'update mandates set expires_at = now()',
+    'update holds set amount_micros = 1',
+    'update holds set mandate_id = gen_random_uuid()',
+    'update agent_identities set did = did',
+    'update credit_balances set org_id = org_id',
+  ])('app role cannot rewrite fixed columns: %s', async (sql) => {
+    await expect(app.query(sql)).rejects.toThrow(/permission denied/);
+  });
+
+  test.each([
+    'update mandates set revoked_at = revoked_at where false',
+    'update holds set captured_micros = 0, released_micros = 0, over_captured_micros = 0, status = status where false',
+    'update agent_identities set status = status where false',
+  ])('app role can still: %s', async (sql) => {
+    await expect(app.query(sql)).resolves.toBeDefined();
+  });
+
+  test("an entry cannot point at another organization's account", async () => {
+    const mine = await seedAccounts(app);
+    const theirs = await seedAccounts(app);
+    await expect(
+      inTx(app, async () => {
+        const tx = await insertTx(app, mine.org);
+        await entry(app, tx, theirs.a, 'DEBIT');
+        await entry(app, tx, theirs.b, 'CREDIT');
+      }),
+    ).rejects.toThrow(/another organization/);
+  });
+
+  test.each([
     ['broken invariant', 100, 100, 100, 0, 'USD'],
     ['negative holds', 100, 101, -1, 0, 'USD'],
     ['another currency', 100, 100, 0, 0, 'EUR'],

@@ -22,7 +22,7 @@ export const toBalances = (row: BalanceRow): Balances => ({
 /** Every writer takes this lock first, which serializes all writes for one organization. */
 export async function lockCreditLine(tx: Tx, orgId: string): Promise<BalanceRow> {
   const [row] = await tx.select().from(creditBalances).where(eq(creditBalances.orgId, orgId)).for('update');
-  if (!row) throw new NotFoundError('credit line');
+  if (!row) throw new NotFoundError('no credit line: call setCreditLimit first');
   return row;
 }
 

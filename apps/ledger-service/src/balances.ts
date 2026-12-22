@@ -6,7 +6,7 @@ import type { Balances, Ctx } from './types';
 
 export async function getBalances(ctx: Ctx, orgId: string): Promise<Balances> {
   const [row] = await ctx.db.select().from(creditBalances).where(eq(creditBalances.orgId, orgId));
-  if (!row) throw new NotFoundError('credit line');
+  if (!row) throw new NotFoundError('no credit line: call setCreditLimit first');
   return toBalances(row);
 }
 

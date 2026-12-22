@@ -1,6 +1,7 @@
 import type { Db } from '@vouchcard/db';
 import * as balances from './balances';
 import * as creditLine from './credit-line';
+import { assertIds } from './ids';
 import { registerMandate, revokeMandate } from './mandates';
 import * as settlement from './settlement';
 import * as setup from './setup';
@@ -15,7 +16,13 @@ type Bound<M> = { [K in keyof M]: M[K] extends (ctx: Ctx, ...args: infer A) => i
 
 function bind<M extends Record<string, (ctx: Ctx, ...args: never[]) => unknown>>(ctx: Ctx, module: M): Bound<M> {
   return Object.fromEntries(
-    Object.entries(module).map(([name, fn]) => [name, (...args: never[]) => fn(ctx, ...args)]),
+    Object.entries(module).map(([name, fn]) => [
+      name,
+      async (...args: never[]) => {
+        assertIds(args[0]);
+        return fn(ctx, ...args);
+      },
+    ]),
   ) as Bound<M>;
 }
 
