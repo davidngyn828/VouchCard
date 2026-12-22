@@ -46,7 +46,7 @@ const sha256 = (value: object) =>
 
 type StoredTx = typeof ledgerTransactions.$inferSelect;
 
-const toResult = (row: StoredTx): OpResult => ({
+export const toResult = (row: StoredTx): OpResult => ({
   status: row.status,
   transactionId: row.id,
   ...(row.holdId ? { holdId: row.holdId } : {}),

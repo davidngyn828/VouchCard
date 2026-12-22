@@ -1,0 +1,27 @@
+{
+  "name": "@vouchcard/intent-gatekeeper",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@vouchcard/db": "workspace:*",
+    "@vouchcard/ledger-service": "workspace:*",
+    "@vouchcard/mandate-dsl": "workspace:*",
+    "@vouchcard/unlock-store": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "vitest": "^5.1.2"
+  }
+}

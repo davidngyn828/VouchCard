@@ -11,7 +11,12 @@ export async function addPrincipalKey(ctx: Ctx, input: { orgId: string; principa
     .values({ orgId: input.orgId, principalId: input.principalId, publicKey: input.publicKeyPem });
 }
 
-export async function registerAgent(ctx: Ctx, input: { orgId: string; did: string; name: string }): Promise<string> {
-  const [row] = await ctx.db.insert(agentIdentities).values(input).returning({ id: agentIdentities.id });
+export async function registerAgent(
+  ctx: Ctx,
+  input: { orgId: string; did: string; name: string; publicKeyPem?: string },
+): Promise<string> {
+  const { publicKeyPem, ...agent } = input;
+  const [row] = await ctx.db.insert(agentIdentities).values({ ...agent, publicKey: publicKeyPem })
+    .returning({ id: agentIdentities.id });
   return row!.id;
 }

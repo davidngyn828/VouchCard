@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
-  bigint, check, customType, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn,
+  bigint, boolean, check, customType, index, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 const xid8 = customType<{ data: string }>({ dataType: () => 'xid8' });
@@ -30,6 +30,7 @@ export const agentIdentities = pgTable('agent_identities', {
   orgId: orgId(),
   did: text('did').notNull(),
   name: text('name').notNull(),
+  publicKey: text('public_key'),
   status: text('status', { enum: ['ACTIVE', 'SUSPENDED'] }).notNull().default('ACTIVE'),
   createdAt: createdAt(),
 }, (t) => [unique().on(t.orgId, t.did), check('agent_status', sql`${t.status} in ('ACTIVE','SUSPENDED')`)]);
@@ -94,6 +95,7 @@ export const ledgerTransactions = pgTable('ledger_transactions', {
   unique().on(t.orgId, t.idempotencyKey),
   uniqueIndex('ledger_tx_external_ref').on(t.orgId, t.type, t.externalRef).where(sql`${t.externalRef} is not null`),
   check('ledger_tx_status', sql`${t.status} in ('POSTED','REJECTED')`),
+  index('ledger_tx_mandate_spend').on(t.mandateId, t.spendAt),
 ]);
 
 export const ledgerEntries = pgTable('ledger_entries', {
@@ -117,9 +119,76 @@ export const holds = pgTable('holds', {
   releasedMicros: micros('released_micros').default(sql`0`),
   overCapturedMicros: micros('over_captured_micros').default(sql`0`),
   status: text('status', { enum: ['OPEN', 'CLOSED'] }).notNull().default('OPEN'),
+  clearanceId: uuid('clearance_id'),
   createdAt: createdAt(),
 }, (t) => [
   check('hold_amounts', sql`${t.amountMicros} > 0 and ${t.capturedMicros} >= 0 and ${t.releasedMicros} >= 0 and ${t.overCapturedMicros} >= 0`),
   check('hold_remaining', sql`${t.capturedMicros} + ${t.releasedMicros} <= ${t.amountMicros}`),
   check('hold_status', sql`${t.status} in ('OPEN','CLOSED')`),
+  index('holds_mandate_created').on(t.mandateId, t.createdAt),
+  uniqueIndex('holds_clearance').on(t.clearanceId).where(sql`${t.clearanceId} is not null`),
+]);
+
+export const intentClearances = pgTable('intent_clearances', {
+  id: id(),
+  orgId: orgId(),
+  agentId: uuid('agent_id').notNull().references(() => agentIdentities.id),
+  // Not a foreign key: a request naming someone else's or no mandate is still recorded as denied.
+  mandateId: uuid('mandate_id').notNull(),
+  idempotencyKey: text('idempotency_key').notNull(),
+  requestHash: text('request_hash').notNull(),
+  request: jsonb('request').notNull(),
+  merchantNameNormalized: text('merchant_name_normalized').notNull(),
+  requestedMicros: micros('requested_micros'),
+  maxMicros: micros('max_micros'),
+  mcc: text('mcc').notNull(),
+  currency: text('currency').notNull(),
+  firstTimeMerchant: boolean('first_time_merchant').notNull(),
+  verdict: jsonb('verdict'),
+  reasons: text('reasons').array().notNull().default(sql`'{}'::text[]`),
+  status: text('status', {
+    enum: ['PROCESSING', 'DENIED', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'EXPIRED'],
+  }).notNull(),
+  decisionSignature: text('decision_signature'),
+  traceId: text('trace_id').notNull(),
+  expiresAt: at('expires_at'),
+  createdAt: createdAt(),
+}, (t) => [
+  unique().on(t.orgId, t.agentId, t.idempotencyKey),
+  index('clearances_merchant').on(t.orgId, t.merchantNameNormalized),
+  check('clearance_status', sql`${t.status} in ('PROCESSING','DENIED','PENDING_APPROVAL','APPROVED','REJECTED','EXPIRED')`),
+  check('clearance_currency', sql`${t.currency} = 'USD'`),
+]);
+
+export const virtualCards = pgTable('virtual_cards', {
+  id: id(),
+  orgId: orgId(),
+  clearanceId: uuid('clearance_id').notNull().unique().references(() => intentClearances.id),
+  mandateId: uuid('mandate_id').notNull().references(() => mandates.id),
+  issuerProvider: text('issuer_provider').notNull(),
+  token: text('token').notNull().unique(),
+  cardType: text('card_type', { enum: ['SINGLE_USE'] }).notNull(),
+  status: text('status', { enum: ['ACTIVE', 'USED'] }).notNull(),
+  createdAt: createdAt(),
+});
+
+export const cardTransactions = pgTable('card_transactions', {
+  id: id(),
+  orgId: orgId(),
+  cardId: uuid('card_id').notNull().references(() => virtualCards.id),
+  clearanceId: uuid('clearance_id').notNull().references(() => intentClearances.id),
+  issuerProvider: text('issuer_provider').notNull(),
+  issuerTxId: text('issuer_tx_id').notNull(),
+  state: text('state', { enum: ['PENDING', 'AUTHORIZED', 'DECLINED'] }).notNull(),
+  fingerprint: text('fingerprint').notNull(),
+  mcc: text('mcc').notNull(),
+  merchantDescriptor: text('merchant_descriptor').notNull(),
+  amountMicros: micros('amount_micros'),
+  reasons: text('reasons').array().notNull().default(sql`'{}'::text[]`),
+  holdId: uuid('hold_id'),
+  payload: jsonb('payload').notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  unique().on(t.issuerProvider, t.issuerTxId),
+  check('card_tx_state', sql`${t.state} in ('PENDING','AUTHORIZED','DECLINED')`),
 ]);

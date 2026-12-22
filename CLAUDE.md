@@ -11,7 +11,7 @@ Intent-scoped credit for autonomous AI agents: humans sign mandates, and agents 
 
 ## Stack
 
-TypeScript (ESM, strict), pnpm workspaces, Turborepo, Drizzle ORM, PostgreSQL 17, Vitest. Later: Redis, Temporal, MCP, Next.js.
+TypeScript (ESM, strict), pnpm workspaces, Turborepo, Drizzle ORM, PostgreSQL 17, Redis 8, Fastify, Vitest. Later: Temporal, MCP, Next.js.
 
 ## Layout
 
@@ -20,9 +20,10 @@ TypeScript (ESM, strict), pnpm workspaces, Turborepo, Drizzle ORM, PostgreSQL 17
 | `packages/mandate-dsl` | Signed mandate schema and rule evaluation | Phase 1 |
 | `packages/db` | Schema, migrations, database invariants | Phase 1 |
 | `apps/ledger-service` | Double-entry credit ledger | Phase 1 |
+| `packages/unlock-store` | Redis unlocks and merchant matching | Phase 2 |
 | `apps/api-gateway` | Public API, auth, idempotency | later |
-| `apps/intent-gatekeeper` | Async semantic check of cart against mandate | later |
-| `apps/jit-auth-engine` | Card authorization webhook | later |
+| `apps/intent-gatekeeper` | Async semantic check of cart against mandate | Phase 2 |
+| `apps/jit-auth-engine` | Card authorization webhook | Phase 2 |
 | `apps/mcp-server` | Agent-facing tools | later |
 | `apps/enclave-proxy` | PCI-isolated checkout filling | later |
 | `apps/web-console` | Dashboard and approvals | later |

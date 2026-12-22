@@ -6,6 +6,7 @@ import { registerMandate, revokeMandate } from './mandates';
 import * as settlement from './settlement';
 import * as setup from './setup';
 import * as spending from './spending';
+import { findOperation } from './operations';
 import type { Ctx } from './types';
 
 export * from './errors';
@@ -34,7 +35,7 @@ export function createLedger(opts: { db: Db; now?: () => Date }) {
     ...bind(ctx, balances),
     ...bind(ctx, spending),
     ...bind(ctx, settlement),
-    ...bind(ctx, { registerMandate, revokeMandate }),
+    ...bind(ctx, { registerMandate, revokeMandate, findOperation }),
   };
 }
 

@@ -22,6 +22,20 @@
       "when": 1797932128439,
       "tag": "0002_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797932486625,
+      "tag": "0003_clearances",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797932487247,
+      "tag": "0004_clearance_grants",
+      "breakpoints": true
     }
   ]
 }

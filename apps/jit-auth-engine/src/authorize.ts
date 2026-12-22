@@ -1,0 +1,185 @@
+import { cardTransactions, virtualCards, type Db } from '@vouchcard/db';
+import type { Ledger } from '@vouchcard/ledger-service';
+import { hashRequest } from '@vouchcard/mandate-dsl';
+import { merchantMatches, type Unlock, type UnlockStore, safeError } from '@vouchcard/unlock-store';
+import { and, eq, inArray } from 'drizzle-orm';
+import { toMicros, type AuthPayload } from './payload';
+
+const PROVIDER = 'simulated';
+
+export type Deps = { db: Db; ledger: Ledger; store: UnlockStore; secret: string; now?: () => Date; deadlineMs?: number };
+export type Answer = { result: 'APPROVED' | 'DECLINED'; reasons: string[] };
+
+export const declined = (...reasons: string[]): Answer => ({ result: 'DECLINED', reasons });
+const APPROVED: Answer = { result: 'APPROVED', reasons: [] };
+
+type TxRow = typeof cardTransactions.$inferSelect;
+type State = TxRow['state'];
+
+const holdKey = (txId: string) => `auth:${PROVIDER}:${txId}`;
+const releaseKey = (txId: string) => `release:${PROVIDER}:${txId}`;
+const thisTx = (txId: string) => and(eq(cardTransactions.issuerProvider, PROVIDER), eq(cardTransactions.issuerTxId, txId));
+
+/** For work whose failure must not change the answer. */
+async function quietly(what: string, work: () => Promise<unknown>): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    console.error(`${what} failed:`, safeError(error));
+  }
+}
+
+async function findTx(deps: Deps, txId: string): Promise<TxRow | undefined> {
+  const [row] = await deps.db.select().from(cardTransactions).where(thisTx(txId));
+  return row;
+}
+
+/** Move to DECLINED only from the given states. False if the row had already moved on. */
+async function markDeclined(deps: Deps, txId: string, from: State[], reasons: string[]): Promise<boolean> {
+  const rows = await deps.db.update(cardTransactions).set({ state: 'DECLINED', reasons })
+    .where(and(thisTx(txId), inArray(cardTransactions.state, from)))
+    .returning({ id: cardTransactions.id });
+  return rows.length > 0;
+}
+
+/** Release any hold this transaction made and free the unlock. Safe to repeat. */
+async function releaseHold(deps: Deps, orgId: string, txId: string, token: string): Promise<void> {
+  const hold = await deps.ledger.findOperation({ orgId, idempotencyKey: holdKey(txId) });
+  if (hold?.holdId) {
+    await deps.ledger.releaseHold({ orgId, idempotencyKey: releaseKey(txId), holdId: hold.holdId });
+  }
+  await quietly('freeing the unlock', () => deps.store.release(token, txId));
+}
+
+/** A transaction seen before. It never approves anything that was not already approved. */
+async function resolveExisting(deps: Deps, row: TxRow, fingerprint: string, token: string): Promise<Answer> {
+  if (row.fingerprint !== fingerprint) return declined('TRANSACTION_CHANGED');
+  let current = row;
+  if (current.state === 'PENDING') {
+    // A crash or a duplicate in flight. Whoever loses this update releases its own hold.
+    await markDeclined(deps, row.issuerTxId, ['PENDING'], ['INTERRUPTED']);
+    current = (await findTx(deps, row.issuerTxId))!;
+  }
+  if (current.state === 'AUTHORIZED') return APPROVED;
+  await releaseHold(deps, current.orgId, current.issuerTxId, token);
+  return declined(...current.reasons);
+}
+
+/** Undo this request's own work. False if it could not finish; a retry completes it. */
+async function compensate(deps: Deps, orgId: string, txId: string, token: string, reason: string): Promise<boolean> {
+  try {
+    await markDeclined(deps, txId, ['PENDING', 'AUTHORIZED'], [reason]);
+    await releaseHold(deps, orgId, txId, token);
+    return true;
+  } catch (error) {
+    console.error('compensation failed:', safeError(error));
+    return false;
+  }
+}
+
+/** `commit` stops the clock; it fails if the decline has already been sent. */
+type Deadline = { passed: () => boolean; commit: () => boolean };
+
+export async function authorize(deps: Deps, payload: AuthPayload): Promise<Answer> {
+  let passed = false;
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<Answer>((resolve) => {
+    timer = setTimeout(() => {
+      passed = true;
+      resolve(declined('TIMEOUT'));
+    }, deps.deadlineMs ?? 1000);
+  });
+  const deadline: Deadline = {
+    passed: () => passed,
+    commit: () => {
+      if (!passed) clearTimeout(timer);
+      return !passed;
+    },
+  };
+  try {
+    return await Promise.race([decide(deps, payload, deadline), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function decide(deps: Deps, payload: AuthPayload, deadline: Deadline): Promise<Answer> {
+  const txId = payload.transaction_id;
+  const token = payload.card_token;
+  const fingerprint = hashRequest(payload);
+  const amount = toMicros(payload.amount_cents);
+
+  const remember = (answer: Answer) =>
+    quietly('caching the decision', () => deps.store.putDecision(txId, { fingerprint, ...answer }));
+  const refuse = async (...reasons: string[]) => {
+    const answer = declined(...reasons);
+    await remember(answer);
+    return answer;
+  };
+
+  let cached;
+  try {
+    cached = await deps.store.getDecision(txId);
+  } catch {
+    // The database below is the durable record.
+  }
+  if (cached) {
+    return cached.fingerprint === fingerprint
+      ? { result: cached.result, reasons: cached.reasons }
+      : declined('TRANSACTION_CHANGED');
+  }
+  const seen = await findTx(deps, txId);
+  if (seen) return resolveExisting(deps, seen, fingerprint, token);
+
+  const unlock: Unlock | undefined = await deps.store.get(token);
+  if (!unlock) return refuse('NO_UNLOCK');
+  if (amount > BigInt(unlock.maxMicros)) return refuse('OVER_MAXIMUM');
+  if (!merchantMatches(unlock.merchant, payload.merchant.descriptor)) return refuse('MERCHANT_MISMATCH');
+  if (deadline.passed()) return declined('TIMEOUT');
+  if (!(await deps.store.claim(token, txId))) return refuse('UNLOCK_CLAIMED');
+
+  // The durable marker comes before the hold, so no hold can exist without a record of it.
+  const [created] = await deps.db.insert(cardTransactions).values({
+    orgId: unlock.orgId, cardId: unlock.cardId, clearanceId: unlock.clearanceId, issuerProvider: PROVIDER,
+    issuerTxId: txId, state: 'PENDING', fingerprint, mcc: payload.merchant.mcc,
+    merchantDescriptor: payload.merchant.descriptor, amountMicros: amount, payload,
+  }).onConflictDoNothing().returning();
+  if (!created) return resolveExisting(deps, (await findTx(deps, txId))!, fingerprint, token);
+
+  // From here this request owns the row, so it undoes its own work on any failure.
+  const undo = async (reason: string) => {
+    if (await compensate(deps, unlock.orgId, txId, token, reason)) return refuse(reason);
+    return declined(reason); // not cached: a retry must reach the database and finish the release
+  };
+
+  try {
+    if (deadline.passed()) return await undo('TIMEOUT');
+
+    const hold = await deps.ledger.reserveHold({
+      orgId: unlock.orgId, idempotencyKey: holdKey(txId), mandateId: unlock.mandateId, agentDid: unlock.agentDid,
+      amount, currency: payload.currency, mcc: payload.merchant.mcc, firstTimeMerchant: unlock.firstTimeMerchant,
+      approvalRef: unlock.approvalRef, clearanceId: unlock.clearanceId,
+    });
+    if (hold.status !== 'POSTED') {
+      const reasons = hold.status === 'ESCALATION_REQUIRED' ? ['ESCALATION_REQUIRED'] : hold.reasons;
+      await markDeclined(deps, txId, ['PENDING'], reasons);
+      await quietly('freeing the unlock', () => deps.store.release(token, txId));
+      return refuse(...reasons);
+    }
+    if (deadline.passed()) return await undo('TIMEOUT');
+
+    const won = await deps.db.update(cardTransactions).set({ state: 'AUTHORIZED', holdId: hold.holdId })
+      .where(and(thisTx(txId), eq(cardTransactions.state, 'PENDING')))
+      .returning({ id: cardTransactions.id });
+    if (won.length === 0) return await undo('INTERRUPTED');
+    if (!deadline.commit()) return await undo('TIMEOUT');
+  } catch (error) {
+    console.error('authorization failed:', safeError(error));
+    return undo('INTERNAL_ERROR');
+  }
+
+  await quietly('marking the card used', () =>
+    deps.db.update(virtualCards).set({ status: 'USED' }).where(eq(virtualCards.id, unlock.cardId)));
+  await remember(APPROVED);
+  return APPROVED;
+}

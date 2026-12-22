@@ -68,7 +68,78 @@ async function committedTx(c: pg.Client, status = 'POSTED') {
   return { ...seed, tx };
 }
 
+async function seedSpend(c: pg.Client) {
+  const { org } = await seedAccounts(c);
+  const [agent, key, mandate] = [randomUUID(), randomUUID(), randomUUID()];
+  await c.query("insert into agent_identities (id, org_id, did, name) values ($1,$2,$3,'a')", [agent, org, `did:x:${agent}`]);
+  await c.query("insert into principal_keys (id, org_id, principal_id, public_key) values ($1,$2,$3,'k')", [key, org, randomUUID()]);
+  await c.query(
+    `insert into mandates (id, org_id, agent_id, principal_key_id, document, chain_id, expires_at)
+     values ($1,$2,$3,$4,'{}',$1,now() + interval '1 day')`,
+    [mandate, org, agent, key],
+  );
+  return { org, agent, mandate };
+}
+
+type Seed = Awaited<ReturnType<typeof seedSpend>>;
+
+async function seedClearance(c: pg.Client, s: Seed) {
+  const [clearance, card] = [randomUUID(), randomUUID()];
+  await c.query(
+    `insert into intent_clearances (id, org_id, agent_id, mandate_id, idempotency_key, request_hash, request,
+       merchant_name_normalized, requested_micros, max_micros, mcc, currency, first_time_merchant, status, trace_id)
+     values ($1,$2,$3,$4,$5,'h','{}','SHOPCO',100,103,'4511','USD',true,'APPROVED','t')`,
+    [clearance, s.org, s.agent, s.mandate, randomUUID()],
+  );
+  await c.query(
+    `insert into virtual_cards (id, org_id, clearance_id, mandate_id, issuer_provider, token, card_type, status)
+     values ($1,$2,$3,$4,'simulated',$5,'SINGLE_USE','ACTIVE')`,
+    [card, s.org, clearance, s.mandate, `tok_${randomUUID()}`],
+  );
+  return { clearance, card };
+}
+
+const insertCardTx = (c: pg.Client, s: Seed, ids: { clearance: string; card: string }, issuerTx: string) =>
+  c.query(
+    `insert into card_transactions (id, org_id, card_id, clearance_id, issuer_provider, issuer_tx_id, state,
+       fingerprint, mcc, merchant_descriptor, amount_micros, payload)
+     values ($1,$2,$3,$4,'simulated',$5,'PENDING','f','4511','SHOPCO',100,'{}')`,
+    [randomUUID(), s.org, ids.card, ids.clearance, issuerTx],
+  );
+
 describe('database invariants', () => {
+  test('two holds cannot share a clearance', async () => {
+    const s = await seedSpend(app);
+    const clearance = randomUUID();
+    const hold = () =>
+      app.query('insert into holds (id, org_id, mandate_id, amount_micros, clearance_id) values ($1,$2,$3,1,$4)',
+        [randomUUID(), s.org, s.mandate, clearance]);
+    await hold();
+    await expect(hold()).rejects.toThrow(/duplicate key/);
+  });
+
+  test('one issuer transaction id is recorded once', async () => {
+    const s = await seedSpend(app);
+    const ids = await seedClearance(app, s);
+    const issuerTx = randomUUID();
+    await insertCardTx(app, s, ids, issuerTx);
+    await expect(insertCardTx(app, s, ids, issuerTx)).rejects.toThrow(/duplicate key/);
+  });
+
+  test.each(['intent_clearances', 'virtual_cards', 'card_transactions'])('app role can read %s', async (table) => {
+    await expect(app.query(`select 1 from ${table} limit 1`)).resolves.toBeDefined();
+  });
+
+  test.each([
+    'update intent_clearances set max_micros = 1',
+    'update intent_clearances set request = request',
+    'update virtual_cards set token = token',
+    'update card_transactions set amount_micros = 1',
+    'delete from intent_clearances',
+  ])('app role cannot: %s', async (sql) => {
+    await expect(app.query(sql)).rejects.toThrow(/permission denied/);
+  });
+
   test('no migration contains a password', () => {
     const dir = new URL('../drizzle/', import.meta.url);
     const migrations = readdirSync(dir).filter((f) => f.endsWith('.sql'));

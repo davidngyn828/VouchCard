@@ -8,9 +8,53 @@ Intent-scoped credit for autonomous AI agents. See `CLAUDE.md` for the architect
 - `packages/db`: ledger schema, with append-only and balance rules enforced by PostgreSQL.
 - `apps/ledger-service`: credit limits, holds, captures, releases, micro debits, repayments and force-posts, as an in-process module.
 
+## Phase 2
+
+- `apps/intent-gatekeeper`: an agent submits its cart before paying. It is checked against the mandate's rules and by a language model. The result is a short-lived unlock, a denial, or a wait for the principal's approval.
+- `apps/jit-auth-engine`: the card authorization webhook. It matches the charge to an unlock and places a hold. It calls no model.
+- `packages/unlock-store`: the Redis unlocks the two share.
+
+### Running the services
+
+After `pnpm install` and `pnpm db:up`, apply the migrations (`pnpm test` does this) and set a password for `vouch_app`.
+
+| Variable | Used by | Value |
+|---|---|---|
+| `DATABASE_URL` | both | connection for the `vouch_app` role |
+| `REDIS_URL` | both | Redis connection |
+| `WEBHOOK_SECRET` | jit-auth-engine | shared HMAC secret with the card issuer |
+| `ANTHROPIC_API_KEY` | intent-gatekeeper | key for the verifier |
+| `VERIFIER` | intent-gatekeeper | `fake` approves every cart, for local development only; refused alongside a key or with `NODE_ENV=production` |
+| `VERIFIER_MODEL` | intent-gatekeeper | optional, defaults to `claude-opus-5-6` |
+
+```sh
+pnpm --filter @vouchcard/intent-gatekeeper start   # port 4001
+pnpm --filter @vouchcard/jit-auth-engine start     # port 4002
+```
+
+`PORT` and `HOST` override the defaults; both listen on 127.0.0.1 only. There is no public API yet for creating organizations, agents or mandates; use `@vouchcard/ledger-service` in-process.
+
+Claude Opus 5.6 requires 30-day data retention on the Anthropic account.
+
+| Endpoint | Caller | Purpose |
+|---|---|---|
+| `POST /v1/intents/clear` | agent | submit a cart for clearance |
+| `GET /v1/intents/:id` | agent or principal | read a clearance |
+| `POST /v1/intents/:id/approve` | principal | approve or reject a pending clearance |
+| `POST /webhooks/issuer/auth` | card issuer | authorize a charge |
+
+Requests to the gatekeeper are signed with the caller's Ed25519 key (`signRequest` in `@vouchcard/mandate-dsl`). Webhooks are signed with HMAC-SHA256 over `timestamp.body`.
+
+### Limits
+
+- The cart is reported by the agent. The checks confirm that the charge matches the cleared merchant and maximum, not that the goods are what the agent said.
+- The issuer is simulated; there is no real card network yet.
+- A card declined before it claims an unlock is recorded in Redis only, for 24 hours.
+- If the webhook process dies between placing a hold and recording it, the hold stays until the issuer retries. Automatic expiry comes in Phase 3.
+
 ## Running the tests
 
-Needs Node 24, pnpm and Docker.
+Needs Node 24, pnpm and Docker (PostgreSQL and Redis).
 
 ```sh
 pnpm install

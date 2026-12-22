@@ -11,7 +11,7 @@ export function assertIds(arg: unknown): void {
   // A bare argument is an organization id; createOrganization's object has none of these keys.
   if (typeof arg !== 'object' || arg === null) return assertUuid('orgId', arg);
   for (const [name, value] of Object.entries(arg)) {
-    const optional = name === 'mandateId' && value === undefined; // forcePost may omit it
-    if (['orgId', 'holdId', 'mandateId', 'principalId'].includes(name) && !optional) assertUuid(name, value);
+    const optional = (name === 'mandateId' || name === 'clearanceId') && value === undefined;
+    if (['orgId', 'holdId', 'mandateId', 'principalId', 'clearanceId'].includes(name) && !optional) assertUuid(name, value);
   }
 }
