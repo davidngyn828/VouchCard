@@ -40,11 +40,14 @@ describe('filling a checkout page', () => {
     ['fields outside a form', 'NO_FORM', () => checkoutPage({ form: false })],
     ['a form posting elsewhere', 'FORM_GOES_ELSEWHERE', (other) => checkoutPage({ action: `${other}/take` })],
     ['a button posting elsewhere', 'FORM_GOES_ELSEWHERE', (other) => checkoutPage({ formaction: `${other}/take` })],
+    ['an image button posting elsewhere', 'FORM_GOES_ELSEWHERE', (other) =>
+      checkoutPage({ inside: `<input type="image" alt="go" formaction="${other}/take">` })],
     ['an unlisted frame', 'FRAME_NOT_ALLOWED', (other) => checkoutPage({ fields: false, extra: `<iframe src="${other}/frame"></iframe>` })],
     ['a page that moves to another origin', 'LEFT_THE_SHOP', (other) => `<script>location.replace('${other}/moved')</script>`],
   ])('%s is not attempted: %s', async (_name, reason, html) => {
     const other = await site(() => ({ body: checkoutPage() }));
-    const t = await against(html(other.origin));
+    // Both sites are on this machine; let the page reach them, as it could reach public ones.
+    const t = await against(html(other.origin), { deps: () => ({ waitMs: 300, isPrivate: () => false }) });
     expect(await t.pay()).toEqual(notAttempted(reason));
     expect([...t.shop.received, ...other.received].filter((r) => r.method !== 'GET')).toEqual([]);
     // Nothing was sent, so the clearance can still be paid.

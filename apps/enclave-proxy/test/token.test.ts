@@ -1,7 +1,8 @@
-import { authorizationRefusals, intentClearances, virtualCards } from '@vouchcard/db';
-import { eq } from 'drizzle-orm';
+import { authorizationRefusals, cardTransactions, createDb, intentClearances, virtualCards } from '@vouchcard/db';
+import { TEST_PROXY_URL } from '@vouchcard/db/testing';
+import { eq, sql } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
-import { db, site, USD, world } from './helpers';
+import { db, redis, site, USD, world } from './helpers';
 
 const checkout = (shop: string, total = '60.00') => `${shop}/token-checkout?total=${total}`;
 const notAttempted = (reason: string) => ({ status: 'not_attempted', reasons: [reason] });
@@ -156,6 +157,66 @@ describe('tokenized checkout', () => {
     expect(quiet.received).toHaveLength(1);
     expect(quiet.received[0]!.method).toBe('POST');
     expect(Object.keys(JSON.parse(quiet.received[0]!.body))).toEqual(['cardToken']);
+  });
+
+  /** Past its five minutes: the clearance has expired and its unlock is gone. */
+  async function expire(clearanceId: string) {
+    await db.update(intentClearances).set({ expiresAt: new Date(Date.now() - 60_000) }).where(eq(intentClearances.id, clearanceId));
+    const [card] = await db.select().from(virtualCards).where(eq(virtualCards.clearanceId, clearanceId));
+    await redis.del(`vouch:unlock:${card!.token}`);
+    return card!;
+  }
+
+  test('sent but never charged is said to be so once the clearance has run out', async () => {
+    const quiet = await site();
+    const w = await world({ shops: [quiet.origin], deps: () => ({ waitMs: 200 }) });
+    const id = await w.clear(60, quiet.origin);
+    expect(await w.pay(id, `${quiet.origin}/pay`)).toEqual({ status: 'unknown' });
+    await expire(id);
+    expect(await w.pay(id, `${quiet.origin}/pay`)).toEqual({ status: 'declined', reasons: ['NOT_CHARGED'] });
+    expect(quiet.received).toHaveLength(1);
+  });
+
+  test('it is not said while an authorization is still being decided', async () => {
+    const quiet = await site();
+    const w = await world({ shops: [quiet.origin], deps: () => ({ waitMs: 200 }) });
+    const id = await w.clear(60, quiet.origin);
+    await w.pay(id, `${quiet.origin}/pay`);
+    const card = await expire(id);
+    await db.insert(cardTransactions).values({
+      orgId: w.orgId, cardId: card.id, clearanceId: id, issuerProvider: 'simulated', issuerTxId: `tx_${id}`, state: 'PENDING',
+      fingerprint: 'f', mcc: '5734', merchantDescriptor: 'ACME SUPPLIES', amountMicros: 60n * USD, payload: {},
+    });
+    expect(await w.pay(id, `${quiet.origin}/pay`)).toEqual({ status: 'unknown' });
+  });
+
+  test.each([['was sent', true], ['was not sent', false]])('a reversed charge is not paid, whether the proxy %s', async (_name, sent) => {
+    const w = await world();
+    const id = await w.clear(60);
+    const [card] = await db.select().from(virtualCards).where(eq(virtualCards.clearanceId, id));
+    const tx = `tx_${id}`;
+    expect((await w.webhook('auth', {
+      type: 'authorization.request', transaction_id: tx, card_token: card!.token, amount_cents: 6000, currency: 'USD',
+      merchant: { descriptor: 'ACME SUPPLIES', mcc: '5734' },
+    })).result).toBe('APPROVED');
+    if (sent) await redis.set(`vouch:sent:${id}`, '1', 'EX', 60);
+    // Approved and held: paid, until it is taken back.
+    expect(await w.pay(id, checkout(w.shop))).toEqual(paid);
+    await w.webhook('events', { type: 'reversal', event_id: `ev_${id}`, card_token: card!.token, authorization_id: tx });
+    expect(await w.pay(id, checkout(w.shop))).toEqual({ status: 'declined', reasons: ['REVERSED'] });
+  });
+
+  test('the database user the proxy connects as can only read what it needs', async () => {
+    const proxy = createDb(TEST_PROXY_URL, 1);
+    const query = (text: string) => proxy.db.execute(sql.raw(text)).then(() => 'allowed', () => 'refused');
+    for (const table of ['intent_clearances', 'virtual_cards', 'card_transactions', 'authorization_refusals', 'agent_identities', 'principal_keys', 'holds', 'card_events']) {
+      expect(await query(`select 1 from ${table} limit 1`), table).toBe('allowed');
+      expect(await query(`delete from ${table} where false`), table).toBe('refused');
+    }
+    expect(await query('select 1 from ledger_entries limit 1')).toBe('refused');
+    expect(await query('update virtual_cards set status = status where false')).toBe('refused');
+    expect(await query('create table proxy_was_here (x int)')).toBe('refused');
+    await proxy.close();
   });
 
   test('a redirect is not followed with the token', async () => {

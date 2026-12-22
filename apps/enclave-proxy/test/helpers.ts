@@ -4,12 +4,12 @@ import type { AddressInfo } from 'node:net';
 import { buildSimulator } from '@vouchcard/card-simulator';
 import { buildShop } from '@vouchcard/card-simulator/shop';
 import { cardTransactions, createDb, holds, virtualCards } from '@vouchcard/db';
-import { TEST_ADMIN_URL, TEST_APP_URL, TEST_REDIS_URL } from '@vouchcard/db/testing';
+import { TEST_ADMIN_URL, TEST_APP_URL, TEST_PROXY_URL, TEST_REDIS_URL } from '@vouchcard/db/testing';
 import { buildApp as gatekeeper } from '@vouchcard/intent-gatekeeper';
 import { buildApp as jit } from '@vouchcard/jit-auth-engine/app';
 import { createLedger } from '@vouchcard/ledger-service';
 import { generateKeyPair, signMandate, signRequest } from '@vouchcard/mandate-dsl';
-import { simulatedIssuer } from '@vouchcard/rail-adapters';
+import { signWebhook, simulatedIssuer } from '@vouchcard/rail-adapters';
 import { buildApp as settlement } from '@vouchcard/settlement-service';
 import { createRedis, unlockStore } from '@vouchcard/unlock-store';
 import { eq } from 'drizzle-orm';
@@ -23,7 +23,7 @@ import { issuerClient } from '../src/issuer';
 
 export const { db, close } = createDb(TEST_APP_URL, 30);
 /** As the proxy runs: it cannot write. */
-const readOnly = createDb(TEST_APP_URL, 10, { options: '-c default_transaction_read_only=on' });
+const readOnly = createDb(TEST_PROXY_URL, 10, { options: '-c default_transaction_read_only=on' });
 export const redis = createRedis(TEST_REDIS_URL);
 export const lines: string[] = [];
 const closers: (() => Promise<unknown>)[] = [];
@@ -166,6 +166,16 @@ export async function world(options: Options = {}) {
     return result;
   }
 
+  /** A webhook as the issuer signs it. */
+  async function webhook(kind: 'auth' | 'events', body: object) {
+    const raw = JSON.stringify(body);
+    const timestamp = new Date().toISOString();
+    const response = await fetch(`${kind === 'auth' ? authUrl : eventsUrl}/webhooks/issuer/${kind}`, {
+      method: 'POST', body: raw,
+      headers: { 'content-type': 'application/json', 'x-timestamp': timestamp, 'x-signature': signWebhook(WEBHOOK_SECRET, timestamp, raw) },
+    });
+    return response.json() as Promise<any>;
+  }
   const txRows = () => db.select().from(cardTransactions).where(eq(cardTransactions.orgId, orgId));
   const holdRows = () => db.select().from(holds).where(eq(holds.orgId, orgId));
 
@@ -198,5 +208,5 @@ export async function world(options: Options = {}) {
     return places.filter(([, text]) => numbers.some((number) => text.includes(number))).map(([place]) => place);
   }
 
-  return { orgId, issuerUrl, revealSecret: REVEAL_SECRET, shop, proxy, newProxy, clear, pay, txRows, holdRows, leaks, results };
+  return { orgId, webhook, issuerUrl, revealSecret: REVEAL_SECRET, shop, proxy, newProxy, clear, pay, txRows, holdRows, leaks, results };
 }

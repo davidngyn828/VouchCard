@@ -45,7 +45,8 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     processors: origins('PROXY_PROCESSORS', env.PROXY_PROCESSORS),
     issuerUrl: env.CARD_ISSUER_URL || 'http://127.0.0.1:4008',
     revealSecret: required('CARD_REVEAL_SECRET'),
-    databaseUrl: required('DATABASE_URL'),
+    // A user that can only read: see the proxy_role migration.
+    databaseUrl: required('PROXY_DATABASE_URL'),
     redisUrl: required('REDIS_URL'),
   };
 }

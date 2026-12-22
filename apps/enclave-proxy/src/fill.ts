@@ -13,6 +13,7 @@ export type FillInput = {
   card: () => Promise<Card>;
   claim: () => Promise<boolean>;
   settled: () => Promise<void>;
+  isPrivate?: (address: string) => boolean;
 };
 
 export type Filled = { sent: true } | { sent: false; reason: string };
@@ -53,7 +54,10 @@ const destinations = (number: Fields['number']) => number.evaluate((input) => {
   const form = input.form;
   if (!form) return null;
   // No named functions in here: `tsx` wraps them in a helper that the page does not have.
-  const overrides = [...form.elements].filter((e) => e.hasAttribute('formaction')).map((e) => e.getAttribute('formaction'));
+  // `form.elements` leaves image buttons out, and they can post elsewhere too.
+  const images = [...document.querySelectorAll<HTMLInputElement>('input[type="image" i]')].filter((e) => e.form === form);
+  const overrides = [...form.elements, ...images]
+    .filter((e) => e.hasAttribute('formaction')).map((e) => e.getAttribute('formaction'));
   return [form.getAttribute('action'), ...overrides].map((address) => new URL(address || document.URL, document.baseURI).href);
 });
 
@@ -72,11 +76,14 @@ async function submit(number: Fields['number']): Promise<void> {
 export async function fillCheckout(input: FillInput): Promise<Filled> {
   const refuse = (reason: string): Filled => ({ sent: false, reason });
   const allowed = [input.shopOrigin, ...input.processors];
-  const gate = await startEgress();
+  const gate = await startEgress(allowed, input.isPrivate);
   let context: BrowserContext | undefined;
   let claimed = false;
   try {
-    context = await input.browser.newContext({ proxy: { server: gate.server }, serviceWorkers: 'block', acceptDownloads: false });
+    const { server, username, password } = gate;
+    context = await input.browser.newContext({
+      proxy: { server, username, password }, serviceWorkers: 'block', acceptDownloads: false,
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
     await page.goto(input.url);

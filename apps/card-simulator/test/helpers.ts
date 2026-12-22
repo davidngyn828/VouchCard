@@ -35,7 +35,7 @@ export async function listen(app: FastifyInstance): Promise<string> {
 }
 
 /** The real webhooks on local ports, the simulator in front of them, and one organization with cleared purchases. */
-export async function world(options: { cvc?: () => string; fetch?: typeof fetch } = {}) {
+export async function world(options: { cvc?: () => string; fetch?: typeof fetch; retryMs?: number[] } = {}) {
   const ledger = createLedger({ db });
   const store = unlockStore(redis);
   const orgId = await ledger.createOrganization({ name: 'cards' });
@@ -61,7 +61,7 @@ export async function world(options: { cvc?: () => string; fetch?: typeof fetch 
   const authUrl = await listen(jit({ db, ledger, store, secret: WEBHOOK_SECRET }));
   const eventsUrl = await listen(settlement({ db, ledger, adapter: simulatedIssuer, secret: WEBHOOK_SECRET }));
   const simulator = buildSimulator({
-    authUrl, eventsUrl, webhookSecret: WEBHOOK_SECRET, revealSecret: REVEAL_SECRET, cvc: options.cvc, fetch: options.fetch,
+    authUrl, eventsUrl, webhookSecret: WEBHOOK_SECRET, revealSecret: REVEAL_SECRET, cvc: options.cvc, fetch: options.fetch, retryMs: options.retryMs,
   });
 
   async function cleared(maxDollars = 100) {

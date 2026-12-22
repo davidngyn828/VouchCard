@@ -287,6 +287,9 @@ importers:
       '@vouchcard/rail-adapters':
         specifier: workspace:*
         version: link:../../packages/rail-adapters
+      '@vouchcard/unlock-store':
+        specifier: workspace:*
+        version: link:../../packages/unlock-store
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
@@ -324,9 +327,6 @@ importers:
       '@vouchcard/settlement-service':
         specifier: workspace:*
         version: link:../settlement-service
-      '@vouchcard/unlock-store':
-        specifier: workspace:*
-        version: link:../../packages/unlock-store
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
@@ -438,6 +438,9 @@ importers:
       drizzle-kit:
         specifier: ^0.31.11
         version: 0.31.11
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(terser@5.51.4)(tsx@4.23.16))

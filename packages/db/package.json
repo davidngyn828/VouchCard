@@ -6,7 +6,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
-    "generate": "drizzle-kit generate"
+    "generate": "drizzle-kit generate",
+    "setup:local": "tsx src/setup-local.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
@@ -15,6 +16,7 @@
   "devDependencies": {
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.16",
     "vitest": "^5.1.2"
   }
 }

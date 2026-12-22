@@ -1,16 +1,21 @@
 import type { Page } from 'playwright';
 import { describe, expect, test } from 'vitest';
 import { startEgress } from '../src/egress';
+import { request } from 'node:http';
+import { connect } from 'node:net';
 import { site, theBrowser } from './helpers';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function setup() {
+async function setup(options: { trusted?: 'both' | 'allowed'; isPrivate?: (address: string) => boolean } = {}) {
   const other = await site(() => ({ headers: { 'access-control-allow-origin': '*' }, body: '<p>other</p>' }));
   const allowed = await site(({ url }) =>
     url.startsWith('/bounce') ? { status: 307, headers: { location: `${other.origin}/bounced` } } : { body: '<p>allowed</p>' });
-  const gate = await startEgress();
-  const context = await (await theBrowser()).newContext({ proxy: { server: gate.server }, serviceWorkers: 'block' });
+  // Both are on this machine, so both must be trusted for the page to reach them before the lock.
+  const trusted = options.trusted === 'allowed' ? [allowed.origin] : [allowed.origin, other.origin];
+  const gate = await startEgress(trusted, options.isPrivate);
+  const { server, username, password } = gate;
+  const context = await (await theBrowser()).newContext({ proxy: { server, username, password }, serviceWorkers: 'block' });
   const page = await context.newPage();
   await page.goto(allowed.origin);
   const close = async () => {
@@ -48,6 +53,39 @@ describe('the egress gate', () => {
   ];
 
   // The control: without this, an attempt that could never arrive would look contained.
+  test.each(ATTACKS)('before the lock, %s reaches no local address that is not the shop', async (_name, script) => {
+    const s = await setup({ trusted: 'allowed' });
+    await attempt(s.page, script(s.other.origin));
+    expect(s.other.received).toEqual([]);
+    await s.close();
+  });
+
+  test('before the lock, an address that is not private is let through', async () => {
+    const s = await setup({ trusted: 'allowed', isPrivate: () => false });
+    await attempt(s.page, `fetch('${s.other.origin}/public')`);
+    expect(s.other.received.map((r) => r.url)).toEqual(['/public']);
+    await s.close();
+  });
+
+  test('another program on this machine cannot use the gate', async () => {
+    const s = await setup();
+    const { hostname, port } = new URL(s.gate.server);
+    const plain = await new Promise<number>((resolve) => request(
+      { host: hostname, port, path: `${s.other.origin}/x`, headers: { 'proxy-authorization': 'Basic d3Jvbmc6d3Jvbmc=' } },
+      (response) => resolve(response.statusCode!),
+    ).end());
+    const tunnel = await new Promise<string>((resolve) => {
+      const socket = connect(Number(port), hostname, () => socket.write(`CONNECT ${new URL(s.other.origin).host} HTTP/1.1\r\n\r\n`));
+      socket.once('data', (data) => {
+        resolve(String(data).split('\r\n')[0]!);
+        socket.destroy();
+      });
+    });
+    expect([plain, tunnel]).toEqual([407, 'HTTP/1.1 407 Proxy Authentication Required']);
+    expect(s.other.received).toEqual([]);
+    await s.close();
+  });
+
   test.each(ATTACKS)('before the lock, %s does reach another origin', async (_name, script) => {
     const s = await setup();
     await attempt(s.page, script(s.other.origin));

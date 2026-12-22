@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { loadConfig } from '../src/config';
 
 const env = {
-  DATABASE_URL: 'postgres://x', REDIS_URL: 'redis://x', CARD_REVEAL_SECRET: 's', CARD_ISSUER_URL: 'http://127.0.0.1:4008',
+  PROXY_DATABASE_URL: 'postgres://x', REDIS_URL: 'redis://x', CARD_REVEAL_SECRET: 's', CARD_ISSUER_URL: 'http://127.0.0.1:4008',
 };
 
 describe('settings', () => {

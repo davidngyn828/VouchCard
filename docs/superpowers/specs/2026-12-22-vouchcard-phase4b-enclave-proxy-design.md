@@ -88,3 +88,11 @@ Real PostgreSQL, Redis, a real headless browser, the real webhooks. A charge lan
 ## Left to the builder
 
 File layout, route shapes, ports, timeouts, test card number range.
+
+## Changes after review (2026-12-22)
+
+- `declined` ends the card's unlock first, so nothing can charge after it has been said.
+- When the proxy cannot tell whether it sent, the answer is `unknown`, not `not attempted`.
+- Once a clearance has run out with nothing on record, the answer is `declined` (`NOT_CHARGED`). A charge approved and reversed uncaptured is `declined` (`REVERSED`).
+- The proxy connects as its own database user, which can only read.
+- Before typing, a page can reach the shop, the listed processors and public addresses, no other local one.

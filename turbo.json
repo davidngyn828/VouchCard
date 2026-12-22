@@ -1,7 +1,7 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
-    "test": { "cache": false, "env": ["DATABASE_URL", "DATABASE_ADMIN_URL", "REDIS_URL"] },
+    "test": { "cache": false, "env": ["DATABASE_URL", "DATABASE_ADMIN_URL", "PROXY_DATABASE_URL", "REDIS_URL"] },
     "typecheck": {}
   }
 }

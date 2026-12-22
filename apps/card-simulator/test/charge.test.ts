@@ -36,7 +36,7 @@ describe('the simulated issuer', () => {
     const paying = by === 'number' ? { card: await card(w, token) } : { cardToken: token };
     expect(await w.charge({ ...paying, amountCents: 6000, merchant })).toEqual({ result: 'APPROVED', reasons: [] });
     expect(await w.txRows()).toMatchObject([{ clearanceId, state: 'AUTHORIZED', amountMicros: 60_000_000n }]);
-    expect(await w.holdRows()).toMatchObject([{ status: 'CLOSED', capturedMicros: 60_000_000n }]);
+    await expect.poll(w.holdRows).toMatchObject([{ status: 'CLOSED', capturedMicros: 60_000_000n }]);
   });
 
   test('declines a wrong number, expiry or code without any webhook', async () => {
@@ -60,21 +60,75 @@ describe('the simulated issuer', () => {
       .toEqual({ result: 'DECLINED', reasons: ['OVER_MAXIMUM'] });
   });
 
-  test('a capture that cannot be delivered is retried and the charge stays approved', async () => {
+  /** Posts to the events webhook fail the first `failures` times; the event IDs sent are kept. */
+  const flakyEvents = (failures: number) => {
     const eventIds: string[] = [];
-    const flaky: typeof fetch = async (url, init) => {
+    const fetchFn: typeof fetch = async (url, init) => {
       if (String(url).endsWith('/webhooks/issuer/events')) {
         eventIds.push(JSON.parse(String(init!.body)).event_id);
-        if (eventIds.length < 3) throw new Error('unreachable');
+        if (eventIds.length <= failures) throw new Error('unreachable');
       }
       return fetch(url, init);
     };
-    const w = await world({ fetch: flaky });
+    return { eventIds, fetchFn };
+  };
+
+  test('a capture that cannot be delivered is tried again until it is, and the charge stays approved', async () => {
+    const flaky = flakyEvents(5);
+    const w = await world({ fetch: flaky.fetchFn, retryMs: [5, 5, 5, 5, 5] });
     const { token } = await w.cleared();
     expect((await w.charge({ cardToken: token, amountCents: 100, merchant })).result).toBe('APPROVED');
-    expect(eventIds).toHaveLength(3);
-    expect(new Set(eventIds).size).toBe(1);
-    expect(await w.holdRows()).toMatchObject([{ status: 'CLOSED' }]);
+    await expect.poll(w.holdRows).toMatchObject([{ status: 'CLOSED', capturedMicros: 1_000_000n }]);
+    expect(flaky.eventIds).toHaveLength(6);
+    expect(new Set(flaky.eventIds).size).toBe(1);
+  });
+
+  test('a capture that hangs does not keep the shop waiting', async () => {
+    const hangs: typeof fetch = (url, init) => (String(url).endsWith('/webhooks/issuer/events')
+      ? new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(new Error('timed out'))))
+      : fetch(url, init));
+    const w = await world({ fetch: hangs, retryMs: [] });
+    const { token } = await w.cleared();
+    const started = Date.now();
+    expect((await w.charge({ cardToken: token, amountCents: 100, merchant })).result).toBe('APPROVED');
+    expect(Date.now() - started).toBeLessThan(2500);
+  });
+
+  test('closing the simulator stops the retries', async () => {
+    const flaky = flakyEvents(Infinity);
+    const w = await world({ fetch: flaky.fetchFn, retryMs: [100, 100, 100] });
+    const { token } = await w.cleared();
+    await w.charge({ cardToken: token, amountCents: 100, merchant });
+    await w.simulator.close();
+    const sent = flaky.eventIds.length;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(flaky.eventIds).toHaveLength(sent);
+  });
+
+  /** The authorization reaches the webhook, but the reply to the first `lost` attempts does not come back. */
+  const lostReplies = (lost: number): typeof fetch => {
+    let attempts = 0;
+    return async (url, init) => {
+      const response = await fetch(url, init);
+      if (String(url).endsWith('/webhooks/issuer/auth') && ++attempts <= lost) throw new Error('reply lost');
+      return response;
+    };
+  };
+
+  test('a lost approval is asked for again and reaches the shop', async () => {
+    const w = await world({ fetch: lostReplies(1) });
+    const { token } = await w.cleared();
+    expect(await w.charge({ cardToken: token, amountCents: 100, merchant })).toEqual({ result: 'APPROVED', reasons: [] });
+    expect(await w.txRows()).toHaveLength(1);
+    await expect.poll(w.holdRows).toMatchObject([{ status: 'CLOSED', capturedMicros: 1_000_000n }]);
+  });
+
+  test('an approval that never comes back is reversed', async () => {
+    const w = await world({ fetch: lostReplies(Infinity) });
+    const { token } = await w.cleared();
+    expect(await w.charge({ cardToken: token, amountCents: 100, merchant }))
+      .toEqual({ result: 'DECLINED', reasons: ['ISSUER_UNAVAILABLE'] });
+    await expect.poll(w.holdRows).toMatchObject([{ status: 'CLOSED', capturedMicros: 0n }]);
   });
 
   test('a request it cannot read is refused without being echoed', async () => {

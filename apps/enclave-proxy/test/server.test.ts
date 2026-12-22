@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
-import { TEST_APP_URL, TEST_REDIS_URL } from '@vouchcard/db/testing';
+import { TEST_PROXY_URL, TEST_REDIS_URL } from '@vouchcard/db/testing';
 import { afterAll, expect, test } from 'vitest';
 import { world } from './helpers';
 
@@ -16,7 +16,7 @@ test('the server as it is really started fills a page, and stops when told to', 
   const port = 40_000 + Math.floor(Math.random() * 20_000);
   const child = spawn(app('node_modules/.bin/tsx'), [app('src/server.ts')], {
     env: {
-      PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(port), DATABASE_URL: TEST_APP_URL, REDIS_URL: TEST_REDIS_URL,
+      PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(port), PROXY_DATABASE_URL: TEST_PROXY_URL, REDIS_URL: TEST_REDIS_URL,
       CARD_REVEAL_SECRET: w.revealSecret, CARD_ISSUER_URL: w.issuerUrl, PROXY_SHOPS: w.shop,
     },
     stdio: 'ignore',

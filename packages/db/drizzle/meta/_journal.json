@@ -120,6 +120,13 @@
       "when": 1797951781585,
       "tag": "0016_refusal_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797953883467,
+      "tag": "0017_proxy_role",
+      "breakpoints": true
     }
   ]
 }

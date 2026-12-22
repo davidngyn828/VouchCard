@@ -30,7 +30,8 @@ approves a purchase or changes a mandate or limit.
 | `PROXY_PROCESSORS` | Payment processors whose frames may hold the card fields, or receive the form |
 | `CARD_ISSUER_URL` | Default `http://127.0.0.1:4008`, the simulated issuer |
 | `CARD_REVEAL_SECRET` | Shared with the issuer |
-| `DATABASE_URL`, `REDIS_URL` | It only reads the database |
+| `PROXY_DATABASE_URL` | A database user that can only read (`vouch_proxy`) |
+| `REDIS_URL` | |
 
 `http` is accepted only for shops on this machine. The proxy will not start with `DEBUG=pw:…` or `PWDEBUG`,
 which would make the browser library print card numbers.
@@ -41,12 +42,16 @@ and marks its card fields `cc-number`, `cc-exp` and `cc-csc` inside a form.
 A shop you list receives the card number, as with any card payment. A dishonest one can use it once, up to the
 cleared maximum, under the cleared merchant name, within five minutes. List only shops you would give a card to.
 
+If something was sent and no charge turns up, the answer is `unknown`; once the clearance has run out it is
+`declined` with `NOT_CHARGED`. A charge approved and then taken back is `declined` with `REVERSED`.
+
 ## Trying it locally
 
 **This trial does not contain an agent with a shell on the same machine: the local database and service
 secrets are within its reach. A real boundary needs the services on another machine or account.**
 
-1. Start PostgreSQL and Redis (`pnpm db:up`), and set the values in `.env.example` in each terminal.
+1. Start PostgreSQL and Redis (`pnpm db:up`), set the values in `.env.example` in each terminal, and prepare the
+   database once: `pnpm --filter @vouchcard/db setup:local`.
 2. Start the services, each in its own terminal:
    - `VERIFIER=fake pnpm --filter @vouchcard/intent-gatekeeper start` (approves every cart: local only)
    - `WALLET_PRIVATE_KEY=0x$(openssl rand -hex 32) pnpm --filter @vouchcard/payment-service start`
