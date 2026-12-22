@@ -2,7 +2,7 @@ import { bankPayments, type Db } from '@vouchcard/db';
 import { NotFoundError, type Ledger } from '@vouchcard/ledger-service';
 import { HttpError } from '@vouchcard/request-auth';
 import { containsCardNumber } from '@vouchcard/unlock-store';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 export const repaymentSchema = z.strictObject({
@@ -13,6 +13,16 @@ export const repaymentSchema = z.strictObject({
 
 /** The ledger key and reference of a repayment. */
 export const repaymentKey = (paymentRef: string): string => `bank:${paymentRef}`;
+
+/** Post a claimed repayment and mark it so. Safe to repeat: the ledger takes its key once. */
+export async function postRepayment(
+  { db, ledger }: { db: Db; ledger: Ledger }, paymentRef: string, orgId: string, amount: bigint,
+): Promise<void> {
+  const key = repaymentKey(paymentRef);
+  await ledger.repayBalance({ orgId, idempotencyKey: key, amount, paymentRef: key });
+  await db.update(bankPayments).set({ postedAt: sql`now()` })
+    .where(and(eq(bankPayments.paymentRef, paymentRef), isNull(bankPayments.postedAt)));
+}
 
 /**
  * Post money the bank says has arrived. The reference is claimed first, so it can only ever mean one
@@ -34,7 +44,6 @@ export async function receiveRepayment(
   if (claimed!.orgId !== orgId || claimed!.amountMicros !== amount) {
     throw new HttpError(409, 'payment reference reused with different content');
   }
-  const ref = repaymentKey(payment_ref);
-  await ledger.repayBalance({ orgId, idempotencyKey: ref, amount, paymentRef: ref });
+  await postRepayment({ db, ledger }, payment_ref, orgId, amount);
   return { status: 'POSTED' };
 }

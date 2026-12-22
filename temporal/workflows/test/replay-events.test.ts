@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { cardEvents } from '@vouchcard/db';
 import type { Ledger } from '@vouchcard/ledger-service';
 import { simulatedIssuer } from '@vouchcard/rail-adapters';
-import { recordEvent } from '@vouchcard/settlement-service';
+import { recordEvent, replayEvents } from '@vouchcard/settlement-service';
 import { eq } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
 import { sweep } from '../src/sweep';
@@ -74,5 +74,40 @@ describe('a card event saved but not posted', () => {
     await run(w, 8 * DAY);
     expect(await outcome()).toBe('POSTED');
     expect(await w.balances()).toEqual({ held: 0n, owed: 100n });
+  });
+
+  test('a run posts no more than its batch, and events that fail do not use it up', async () => {
+    const w = await world();
+    const [bad, one, two] = [await w.charge('AUTHORIZED'), await w.charge('AUTHORIZED'), await w.charge('AUTHORIZED')];
+    await unposted(w, bad, capture(100));
+    const first = await unposted(w, one, capture(100));
+    const second = await unposted(w, two, capture(100));
+    const ledger: Ledger = {
+      ...w.ledger,
+      // Events other tests left behind cannot be posted either.
+      captureHold: async (op) => (op.orgId === w.orgId && op.holdId !== bad.holdId ? w.ledger.captureHold(op) : down()),
+      releaseHold: down,
+    };
+    const replay = () => replayEvents({ db, ledger, adapter: simulatedIssuer }, later(6 * MINUTE)(), 1);
+    expect((await replay()).posted).toBe(1);
+    expect([await first.outcome(), await second.outcome()]).toEqual(['POSTED', null]);
+    expect((await replay()).posted).toBe(1);
+    expect(await second.outcome()).toBe('POSTED');
+  });
+
+  test('no hold expires while captures are still waiting for a later run', async () => {
+    const w = await world();
+    const [one, two] = [await w.charge('AUTHORIZED'), await w.charge('AUTHORIZED')];
+    await unposted(w, one, capture(100));
+    const second = await unposted(w, two, capture(100));
+    const ledger: Ledger = {
+      ...w.ledger,
+      captureHold: async (op) => (op.orgId === w.orgId ? w.ledger.captureHold(op) : down()),
+    };
+    await sweep({ db, ledger, now: later(8 * DAY), batch: 1 });
+    expect(await w.balances()).toEqual({ held: 100n, owed: 100n });
+    await sweep({ db, ledger, now: later(8 * DAY), batch: 1 });
+    expect(await second.outcome()).toBe('POSTED');
+    expect(await w.balances()).toEqual({ held: 0n, owed: 200n });
   });
 });

@@ -32,6 +32,10 @@ const REASON: Record<string, string> = { INTERRUPTED: 'interrupted before it fin
 /** A reason code in words, where there are words for it. */
 export const reason = (code: string): string => REASON[code] ?? code;
 
+/** What the person is told when their approval did not go through. */
+export const notApproved = (what: string, status: string, codes: string[]): string =>
+  `Not approved: ${what}: ${status} (${codes.map(reason).join(', ')})`;
+
 export const took = (ms: number | null): string =>
   ms === null ? '' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
 

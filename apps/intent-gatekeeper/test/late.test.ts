@@ -3,6 +3,7 @@ import { createLedger } from '@vouchcard/ledger-service';
 import { eq } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
 import { buildApp } from '../src/app';
+import { issue } from '../src/issue';
 import { call, db, store, world } from './helpers';
 
 const rows = async (orgId: string) => ({
@@ -47,6 +48,22 @@ describe('a request that finishes late', () => {
     expect(after.cards.filter((card) => card.status === 'ACTIVE')).toEqual([]);
   });
 
+  test('a request given up just before its card is made gets none', async () => {
+    const w = await world();
+    w.verifier.answer = async () => ({ verdict: 'UNSURE', flags: [], reason: 'unsure' });
+    await w.clear();
+    const { clearance } = await rows(w.orgId);
+    await db.update(intentClearances).set({ status: 'DENIED', reasons: ['INTERRUPTED'] })
+      .where(eq(intentClearances.orgId, w.orgId));
+    // The request still holds the row as it last saw it: being processed.
+    const answer = await issue(
+      { db, ledger: createLedger({ db }), store, verifier: { verify: async () => ({ verdict: 'MATCH', flags: [], reason: 'ok' }) } },
+      { ...clearance, status: 'PROCESSING' }, 'did:example:late',
+    );
+    expect(answer).toMatchObject({ status: 'DENIED', reasons: ['INTERRUPTED'] });
+    expect((await rows(w.orgId)).cards).toEqual([]);
+  });
+
   test('a request given up after its card was made loses the card', async () => {
     const w = await world();
     const app = buildApp({
@@ -64,7 +81,9 @@ describe('a request that finishes late', () => {
     const response = await call(app, 'POST', '/v1/intents/clear', w.request(), w.agent);
     expect(response.json()).toMatchObject({ status: 'DENIED', reasons: ['INTERRUPTED'] });
     expect(response.json().cardToken).toBeUndefined();
-    expect((await rows(w.orgId)).cards).toMatchObject([{ status: 'USED' }]);
+    const { cards } = await rows(w.orgId);
+    expect(cards).toMatchObject([{ status: 'USED' }]);
+    expect(await store.get(cards[0]!.token)).toBeUndefined();
   });
 
   test('an approval whose saved answer is lost keeps its card', async () => {

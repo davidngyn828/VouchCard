@@ -86,6 +86,7 @@ test('jobs not run for eight days, then run once, leave the books sound', async 
     const m = await mortal();
     m.dieAfter(n);
     await work(m).catch(() => {});
+    expect(m.dead()).toBe(true);
     await m.close();
   };
   const card = await w.approved(40);

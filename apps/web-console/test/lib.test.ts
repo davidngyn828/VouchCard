@@ -1,5 +1,5 @@
 import { chartLines } from '../lib/chart';
-import { reason, took } from '../lib/words';
+import { notApproved, reason, took } from '../lib/words';
 import { mandateSchema, SUGGESTED_BLOCKED_MCCS } from '@vouchcard/mandate-dsl/schema';
 import { describe, expect, test } from 'vitest';
 import { buildMandate, emptyForm, formFrom, type FormValues } from '../lib/mandate-form';
@@ -119,4 +119,9 @@ describe('the credit chart', () => {
 test('an interrupted purchase is described in words', () => {
   expect(reason('INTERRUPTED')).toBe('interrupted before it finished');
   expect(reason('OVER_PER_TX')).toBe('OVER_PER_TX');
+});
+
+test('a purchase that was not approved says why in words', () => {
+  expect(notApproved('Acme, up to $5', 'DENIED', ['INTERRUPTED']))
+    .toBe('Not approved: Acme, up to $5: DENIED (interrupted before it finished)');
 });

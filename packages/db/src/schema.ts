@@ -348,7 +348,9 @@ export const bankPayments = pgTable('bank_payments', {
   orgId: orgId(),
   amountMicros: micros('amount_micros'),
   createdAt: createdAt(),
-});
+  /** When it reached the ledger. Empty for one claimed and not yet posted. */
+  postedAt: timestamp('posted_at', { withTimezone: true }),
+}, (t) => [index('bank_payments_unposted').on(t.createdAt).where(sql`${t.postedAt} is null`)]);
 
 /**
  * How long a decision took, written after it was answered and dropped if there is no room. No foreign

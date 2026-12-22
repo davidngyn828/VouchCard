@@ -16,6 +16,7 @@ test.each([
   ['card_events_unposted',
     "select event_id from card_events where provider = 'simulated' and outcome is null and created_at < now() order by created_at"],
   ['clearances_processing', "select id from intent_clearances where status = 'PROCESSING' and created_at < now()"],
+  ['bank_payments_unposted', 'select payment_ref from bank_payments where posted_at is null and created_at < now() order by created_at'],
 ])('the sweep finds unfinished rows through %s', async (index, query) => {
   expect(await plan(query)).toContain(index);
 });

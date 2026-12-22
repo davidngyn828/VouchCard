@@ -4,6 +4,8 @@ import { TEST_APP_URL } from '@vouchcard/db/testing';
 import { sql } from 'drizzle-orm';
 import { afterAll, describe, expect, test } from 'vitest';
 import { mortal, Stopped } from './mortal';
+import { sound } from './sound';
+import { everyStop, healthy as services, world } from './world';
 
 const healthy = createDb(TEST_APP_URL, 4);
 afterAll(() => healthy.close());
@@ -67,4 +69,28 @@ describe('a process that can be stopped', () => {
     });
     await m.close();
   });
+});
+
+describe('running a flow with a stop after each write', () => {
+  const nothing = { recover: async () => {}, check: async () => {} };
+
+  test('a flow that writes nothing is not a test of stopping', async () => {
+    await expect(everyStop(async () => ({ act: async () => {}, ...nothing }))).rejects.toThrow('nothing to stop');
+  });
+
+  test('a run that never reaches its stop is reported', async () => {
+    let runs = 0;
+    await expect(everyStop(async (m) => {
+      const first = runs++ === 0;
+      return { act: async () => void (first && (await m.db.execute(insert(randomUUID())))), ...nothing };
+    })).rejects.toThrow('did not stop');
+  });
+});
+
+test('the books are not sound when an approved card has no unlock', async () => {
+  const w = await world();
+  const card = await w.approved(40);
+  await sound(w.orgId);
+  await services.redis.del(`vouch:unlock:${card.cardToken}`);
+  await expect(sound(w.orgId)).rejects.toThrow('an approved card with no unlock');
 });

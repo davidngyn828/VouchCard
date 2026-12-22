@@ -19,7 +19,12 @@ export async function setStatus(deps: Deps, id: string, values: Partial<typeof i
   if (written) return written;
   const [current] = await deps.db.select().from(intentClearances).where(eq(intentClearances.id, id));
   if (current!.status !== 'APPROVED') {
-    await deps.db.update(virtualCards).set({ status: 'USED' }).where(eq(virtualCards.clearanceId, id));
+    const closed = await deps.db.update(virtualCards).set({ status: 'USED' }).where(eq(virtualCards.clearanceId, id))
+      .returning({ token: virtualCards.token });
+    // A closed card declines on its own; the unlock expires by itself if Redis cannot be told.
+    for (const { token } of closed) {
+      await deps.store.revoke(token).catch((error) => console.error('unlock not revoked:', safeError(error)));
+    }
   }
   return current!;
 }
@@ -28,13 +33,22 @@ export async function setStatus(deps: Deps, id: string, values: Partial<typeof i
 export async function issue(deps: Deps, row: ClearanceRow, agentDid: string, approvalRef?: string): Promise<ClearanceRow> {
   if (row.status !== 'PROCESSING') return row;
   const token = `tok_${randomBytes(32).toString('hex')}`;
-  const [card] = await deps.db.insert(virtualCards).values({
-    orgId: row.orgId, clearanceId: row.id, mandateId: row.mandateId, issuerProvider: 'simulated',
-    token, cardType: 'SINGLE_USE', status: 'ACTIVE',
-  }).returning();
+  // With the clearance locked, so that the sweep either finds this card and closes it, or has already
+  // given the request up and no card is made.
+  const card = await deps.db.transaction(async (tx) => {
+    const [open] = await tx.select({ id: intentClearances.id }).from(intentClearances)
+      .where(and(eq(intentClearances.id, row.id), eq(intentClearances.status, 'PROCESSING'))).for('update');
+    if (!open) return undefined;
+    const [made] = await tx.insert(virtualCards).values({
+      orgId: row.orgId, clearanceId: row.id, mandateId: row.mandateId, issuerProvider: 'simulated',
+      token, cardType: 'SINGLE_USE', status: 'ACTIVE',
+    }).returning();
+    return made!;
+  });
+  if (!card) return (await deps.db.select().from(intentClearances).where(eq(intentClearances.id, row.id)))[0]!;
   try {
     await deps.store.put({
-      cardId: card!.id, cardToken: token, clearanceId: row.id, orgId: row.orgId, mandateId: row.mandateId, agentDid,
+      cardId: card.id, cardToken: token, clearanceId: row.id, orgId: row.orgId, mandateId: row.mandateId, agentDid,
       maxMicros: row.maxMicros.toString(), currency: 'USD',
       merchant: normalizeMerchant((row.request as ClearRequest).merchant.name),
       firstTimeMerchant: row.firstTimeMerchant, approvalRef,

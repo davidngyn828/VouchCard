@@ -76,7 +76,8 @@ describe.each([
           expect(approved).toHaveLength(told.status === 'paid' ? 1 : 0);
           const balances = await w.balances();
           expect(balances.held + balances.owed).toBe(told.status === 'paid' ? 40n * USD : 0n);
-          await sound(w.orgId);
+          // The proxy ends the unlock of an attempt it gives up on.
+          await sound(w.orgId, { ended: told.status === 'declined' ? [body.clearanceId] : [] });
         },
       };
     });

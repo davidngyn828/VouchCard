@@ -157,6 +157,7 @@ describe('a service stopped during a purchase', () => {
     // The approval is saved (claim, marker, hold, approval) and the answer is never sent.
     m.dieAfter(4);
     await w.charge(webhook(m), body).catch(() => {});
+    expect(m.dead()).toBe(true);
     await m.close();
     expect((await txOf(txId))!.state).toBe('AUTHORIZED');
     await jobs(20);

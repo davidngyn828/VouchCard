@@ -5,6 +5,7 @@ import { simulatedChain } from '@vouchcard/rail-adapters';
 import { Client, Connection } from '@temporalio/client';
 import { NativeConnection, Worker } from '@temporalio/worker';
 import { createActivities } from './activities';
+import { heartbeating } from './heartbeat';
 import { ensureSchedule, TASK_QUEUE } from './schedule';
 
 const url = process.env.DATABASE_URL;
@@ -19,6 +20,6 @@ const worker = await Worker.create({
   taskQueue: TASK_QUEUE,
   workflowsPath: fileURLToPath(new URL('./workflows.ts', import.meta.url)),
   // The only chain there is so far is the simulated one.
-  activities: createActivities({ db, ledger: createLedger({ db }), chain: simulatedChain(db) }),
+  activities: heartbeating(createActivities({ db, ledger: createLedger({ db }), chain: simulatedChain(db) })),
 });
 await worker.run();

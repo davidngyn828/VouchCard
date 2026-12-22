@@ -70,6 +70,7 @@ export async function everyStop(flow: (m: Mortal) => Promise<Case>): Promise<num
   await whole.recover();
   await whole.check();
   await measure.close();
+  if (count === 0) throw new Error('nothing to stop: the flow made no writes');
 
   for (let k = 1; k <= count; k++) {
     const m = await mortal();
@@ -77,6 +78,7 @@ export async function everyStop(flow: (m: Mortal) => Promise<Case>): Promise<num
       const run = await flow(m);
       m.dieAfter(k);
       await run.act().catch(() => {});
+      if (!m.dead()) throw new Error('the process did not stop');
       await run.recover();
       await run.check();
     } catch (error) {

@@ -11,7 +11,9 @@ export type Result =
   | ({ status: 'free' } & Content)
   | ({ status: 'paid'; amount: string } & Content)
   | { status: 'refused'; reasons: string[] }
-  | { status: 'failed'; mayBeCharged: boolean; message: string };
+  | { status: 'failed'; mayBeCharged: boolean; message: string }
+  /** It failed, and the money was billed: that is certain and final. */
+  | { status: 'failed'; charged: true; message: string };
 
 /** What is known about one purchase. Lost on restart: the payment service still pays it only once. */
 type Entry = {
@@ -31,11 +33,10 @@ const GIVEN_UP: Result = {
 };
 
 /** An answer that left open whether money was taken. */
-const unsure = (result: Result): result is Extract<Result, { status: 'failed' }> =>
-  result.status === 'failed' && result.mayBeCharged;
+const unsure = (result: Result): result is Extract<Result, { mayBeCharged: boolean }> =>
+  'mayBeCharged' in result && result.mayBeCharged;
 
-const CHARGED = 'you were charged for this: ';
-const charged = (message: string) => (message.startsWith(CHARGED) ? message : `${CHARGED}${message}`);
+const charged = (message: string): Result => ({ status: 'failed', charged: true, message: `you were charged for this: ${message}` });
 
 const content = ({ status, contentType, body }: Response): Content => ({ httpStatus: status, contentType, untrustedContent: body });
 const succeeded = ({ status }: Response) => status >= 200 && status < 300;
@@ -86,7 +87,7 @@ export function payer(service: Vouchcard, config: Config): (input: PayInput) => 
       if (state === 'PAID') entry.charged = true;
     }
     if (entry.result && unsure(entry.result)) {
-      return entry.charged ? (entry.result = { ...entry.result, message: charged(entry.result.message) }) : entry.result;
+      return entry.charged ? (entry.result = charged(entry.result.message)) : entry.result;
     }
 
     if (!entry.signature) {
@@ -133,9 +134,8 @@ export function payer(service: Vouchcard, config: Config): (input: PayInput) => 
       entry.signature = payment.paymentSignature;
     }
 
-    const failed = (message: string): Result => ({
-      status: 'failed', mayBeCharged: true, message: entry.charged ? charged(message) : message,
-    });
+    const failed = (message: string): Result =>
+      entry.charged ? charged(message) : { status: 'failed', mayBeCharged: true, message };
     let paid: Response;
     try {
       paid = await request(entry.signature);

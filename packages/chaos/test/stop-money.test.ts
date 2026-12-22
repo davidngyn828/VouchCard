@@ -67,7 +67,8 @@ describe.each(SENDERS)('a service stopped while money moves, the message %s', (_
         },
       };
     });
-    expect(stops).toBe(2);
+    // The claim, the posting and the mark that it was posted.
+    expect(stops).toBe(3);
   });
 });
 

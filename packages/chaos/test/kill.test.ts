@@ -17,15 +17,18 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const common = { DATABASE_URL: TEST_APP_URL, REDIS_URL: TEST_REDIS_URL };
 const creditLine = 'select 1 from credit_balances where org_id = $1 for update';
 
-/** Send, wait until the service is stuck where intended, and kill it there. */
+/**
+ * Send, wait until the service is stuck where intended, and kill it there. False if it answered first:
+ * it gave up waiting before the kill reached it.
+ */
 async function killedWhile(
   service: Awaited<ReturnType<typeof start>>, lock: string, values: unknown[], send: () => Promise<unknown>,
 ) {
-  await locked(lock, values, async () => {
+  return locked(lock, values, async () => {
     const sent = send().catch(() => 'no answer');
     await blocked();
     await service.kill();
-    expect(await sent).toBe('no answer');
+    return (await sent) === 'no answer';
   });
 }
 
@@ -35,7 +38,7 @@ describe('a real service process killed partway', () => {
     const env = { ...common, VERIFIER: 'fake' };
     const body = w.request(40);
     const first = await start('intent-gatekeeper', 4701, env);
-    await killedWhile(first, 'lock table virtual_cards in exclusive mode', [], () => w.clear(first.app, body));
+    expect(await killedWhile(first, 'lock table virtual_cards in exclusive mode', [], () => w.clear(first.app, body))).toBe(true);
     const [row] = await healthy.db.select().from(intentClearances).where(eq(intentClearances.orgId, w.orgId));
     expect(row!.status).toBe('PROCESSING');
 
@@ -49,11 +52,18 @@ describe('a real service process killed partway', () => {
   });
 
   test('the card webhook, placing a hold', async () => {
-    const w = await world();
     const env = { ...common, WEBHOOK_SECRET: SECRET };
-    const auth = w.authorization(await w.approved(40), `tx_${randomUUID()}`, 40);
-    const first = await start('jit-auth-engine', 4702, env);
-    await killedWhile(first, creditLine, [w.orgId], () => w.charge(first.app, auth));
+    // The webhook waits only 500 ms for a lock and then declines. A kill that comes later than that
+    // has tested nothing, so it is tried again with another purchase.
+    const stopped = async (tries: number) => {
+      const w = await world();
+      const auth = w.authorization(await w.approved(40), `tx_${randomUUID()}`, 40);
+      const first = await start('jit-auth-engine', 4702, env);
+      if (await killedWhile(first, creditLine, [w.orgId], () => w.charge(first.app, auth))) return { w, auth };
+      if (tries === 1) throw new Error('the webhook always answered before it could be killed');
+      return stopped(tries - 1);
+    };
+    const { w, auth } = await stopped(5);
     const [row] = await healthy.db.select().from(cardTransactions).where(eq(cardTransactions.orgId, w.orgId));
     expect(row!.state).toBe('PENDING');
 
@@ -71,7 +81,7 @@ describe('a real service process killed partway', () => {
     const purchase = await w.held(100);
     const capture = purchase.event('capture', { amount_cents: 10_000 });
     const first = await start('settlement-service', 4703, env);
-    await killedWhile(first, creditLine, [w.orgId], () => w.send(first.app, capture));
+    expect(await killedWhile(first, creditLine, [w.orgId], () => w.send(first.app, capture))).toBe(true);
     const [row] = await healthy.db.select().from(cardEvents).where(eq(cardEvents.eventId, capture.event_id));
     expect(row!.outcome).toBeNull();
 
@@ -92,7 +102,7 @@ describe('a real service process killed partway', () => {
     await settlement.kill();
     const bank = { payment_ref: randomUUID(), org_id: w.orgId, amount_cents: 10_000 };
     const first = await start('billing-service', 4704, env);
-    await killedWhile(first, creditLine, [w.orgId], () => w.repay(first.app, bank));
+    expect(await killedWhile(first, creditLine, [w.orgId], () => w.repay(first.app, bank))).toBe(true);
     expect(await healthy.db.select().from(bankPayments).where(eq(bankPayments.orgId, w.orgId))).toHaveLength(1);
     const posted = await healthy.db.select().from(ledgerTransactions)
       .where(eq(ledgerTransactions.idempotencyKey, `bank:${bank.payment_ref}`));
@@ -109,7 +119,7 @@ describe('a real service process killed partway', () => {
     const env = { ...common, WALLET_PRIVATE_KEY: generatePrivateKey() };
     const { body } = w.micro();
     const first = await start('payment-service', 4705, env);
-    await killedWhile(first, creditLine, [w.orgId], () => w.pay(first.app, body));
+    expect(await killedWhile(first, creditLine, [w.orgId], () => w.pay(first.app, body))).toBe(true);
     const [row] = await healthy.db.select().from(paymentRows).where(eq(paymentRows.orgId, w.orgId));
     expect(row!.state).toBe('RECEIVED');
 
@@ -144,14 +154,8 @@ describe('a real service process killed partway', () => {
       expect(await state()).toBe('SIGNED');
 
       const again = run('temporal/workflows', 'src/worker.ts', env);
-      // The killed run stays open until its ten-minute limit, and the timer skips every run until then.
-      // Waiting that out was measured once: billed after 601 seconds, with ten runs skipped.
-      await expect.poll(async () => (await schedule.describe()).info.numActionsSkippedOverlap, { timeout: 90_000, interval: 1_000 })
-        .toBeGreaterThan(0);
-      expect(await state()).toBe('SIGNED');
-      // Triggering the schedule by hand does not wait.
-      await schedule.trigger();
-      await expect.poll(state, { timeout: 30_000 }).toBe('PAID');
+      // Nothing is triggered by hand: the dead worker must be noticed and its job run again.
+      await expect.poll(state, { timeout: 90_000, interval: 1_000 }).toBe('PAID');
       expect(await w.balances()).toMatchObject({ held: 0n, owed: 4_000n });
       await sound(w.orgId);
       await again.kill();

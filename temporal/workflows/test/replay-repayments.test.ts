@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { receiveRepayment } from '@vouchcard/billing-service';
+import { receiveRepayment, replayRepayments } from '@vouchcard/billing-service';
+import { bankPayments } from '@vouchcard/db';
 import type { Ledger } from '@vouchcard/ledger-service';
+import { eq } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
 import { sweep } from '../src/sweep';
 import { db, later, MINUTE, USD, world } from './helpers';
@@ -44,6 +46,38 @@ describe('a repayment claimed but not posted', () => {
     };
     expect((await run(good.w, 6 * MINUTE, ledger)).failed).toBeGreaterThanOrEqual(1);
     expect(await good.w.balances()).toEqual({ held: 0n, owed: 0n });
+    expect(await bad.w.balances()).toEqual({ held: 0n, owed: 100n });
+  });
+
+  test('a repayment is marked once posted, and is not read again', async () => {
+    const { w, bank } = await unposted();
+    const postedAt = async () =>
+      (await db.select().from(bankPayments).where(eq(bankPayments.paymentRef, bank.payment_ref)))[0]!.postedAt;
+    expect(await postedAt()).toBeNull();
+    await run(w, 6 * MINUTE);
+    expect(await postedAt()).toBeInstanceOf(Date);
+
+    const direct = { ...bank, payment_ref: randomUUID(), amount_cents: 1 };
+    await receiveRepayment({ db, ledger: w.ledger }, direct).catch(() => {});
+    const [row] = await db.select().from(bankPayments).where(eq(bankPayments.paymentRef, direct.payment_ref));
+    expect(row!.postedAt).toBeInstanceOf(Date);
+  });
+
+  test('a run posts no more than its batch, and repayments that fail do not use it up', async () => {
+    const bad = await unposted();
+    const first = await unposted();
+    const second = await unposted();
+    const mine = [first.w.orgId, second.w.orgId];
+    const ledger: Ledger = {
+      ...first.w.ledger,
+      repayBalance: async (op) => (mine.includes(op.orgId) ? first.w.ledger.repayBalance(op) : down()),
+    };
+    const replay = () => replayRepayments({ db, ledger }, later(6 * MINUTE)(), 1);
+    expect((await replay()).posted).toBe(1);
+    expect(await first.w.balances()).toEqual({ held: 0n, owed: 0n });
+    expect(await second.w.balances()).toEqual({ held: 0n, owed: 100n });
+    expect((await replay()).posted).toBe(1);
+    expect(await second.w.balances()).toEqual({ held: 0n, owed: 0n });
     expect(await bad.w.balances()).toEqual({ held: 0n, owed: 100n });
   });
 });

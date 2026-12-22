@@ -169,6 +169,13 @@
       "when": 1797964553429,
       "tag": "0023_black_magus",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797966248846,
+      "tag": "0024_sour_harpoon",
+      "breakpoints": true
     }
   ]
 }

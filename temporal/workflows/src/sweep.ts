@@ -9,23 +9,24 @@ import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 export const STALE_AUTHORIZATION_MS = 5 * 60_000;
 export const HOLD_EXPIRY_MS = 7 * 24 * 60 * 60_000;
 
-export type Deps = { db: Db; ledger: Ledger; now?: () => Date };
+/** `batch` is the most saved events, and the most repayments, that one run posts. */
+export type Deps = { db: Db; ledger: Ledger; now?: () => Date; batch?: number };
 export type SweepResult = { interrupted: number; events: number; repayments: number; declined: number; orphaned: number; expired: number; failed: number };
 
 /** Clear up what nobody will finish. Safe to run twice, or beside settlement. */
 export async function sweep(deps: Deps): Promise<SweepResult> {
-  const { db, ledger } = deps;
+  const { db, ledger, batch = 500 } = deps;
   const now = (deps.now?.() ?? new Date()).getTime();
   const stale = new Date(now - STALE_AUTHORIZATION_MS);
   const result: SweepResult = { interrupted: 0, events: 0, repayments: 0, declined: 0, orphaned: 0, expired: 0, failed: 0 };
 
   // Money that has moved is posted before any hold it draws on can be released below.
   // The only issuer there is so far is the simulated one.
-  const events = await replayEvents({ db, ledger, adapter: simulatedIssuer, now: deps.now }, stale);
+  const events = await replayEvents({ db, ledger, adapter: simulatedIssuer, now: deps.now }, stale, batch);
   result.events = events.posted;
   result.failed += events.failed;
 
-  const repayments = await replayRepayments({ db, ledger }, stale);
+  const repayments = await replayRepayments({ db, ledger }, stale, batch);
   result.repayments = repayments.posted;
   result.failed += repayments.failed;
 
@@ -88,6 +89,10 @@ export async function sweep(deps: Deps): Promise<SweepResult> {
     await db.select(which).from(holds).where(and(eq(holds.status, 'OPEN'), paymentIn("('FREED','REFUSED')"))),
     'orphan',
   );
+
+  // A full batch of events may have left more behind, and one of those may be a capture drawing on a hold
+  // that is due. Expiring waits for a run that reaches the end of them.
+  if (events.posted >= batch) return result;
 
   result.expired = await release(
     await db.select(which).from(holds).where(and(

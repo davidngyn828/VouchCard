@@ -35,6 +35,7 @@ TypeScript (ESM, strict), pnpm workspaces, Turborepo, Drizzle ORM, PostgreSQL 17
 | `apps/web-console` | Approvals and mandates, signed with a passkey | Phase 5 |
 | `packages/rail-adapters` | Issuer interface and simulated issuer; x402 formats, signing and simulated chain | Phase 3 |
 | `temporal/workflows` | Stale-hold sweep, x402 billing and monthly statements | Phase 3 |
+| `packages/chaos` | Tests only: stops, kills and starves the services, then checks the books | Phase 5 |
 
 ## Subsystems
 

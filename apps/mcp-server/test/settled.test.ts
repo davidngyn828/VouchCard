@@ -44,7 +44,9 @@ describe('an answer of "may be charged"', () => {
       const w = await unsure(seller);
       await w.becomes('PAID');
       for (const answer of [await w.buy(), await w.buy()]) {
-        expect(answer).toMatchObject({ status: 'failed', mayBeCharged: true });
+        expect(answer).toMatchObject({ status: 'failed', charged: true });
+        // Billed is certain, so nothing about it still reads as a maybe.
+        expect(answer).not.toHaveProperty('mayBeCharged');
         expect(answer.message).toMatch(/^you were charged for this: (?!you were)/);
       }
     });

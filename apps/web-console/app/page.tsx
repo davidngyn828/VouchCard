@@ -6,6 +6,7 @@ import { NOT_SENT, useAction } from '../components/use-action';
 import { useLoad } from '../components/use-load';
 import { api } from '../lib/api';
 import { toDollars } from '../lib/money';
+import { notApproved } from '../lib/words';
 import { signWith } from '../lib/passkey';
 import { keepPlaces, type Placed } from '../lib/places';
 import { printable } from '../lib/text';
@@ -69,7 +70,7 @@ export default function Approvals() {
         const what = `${printable(item.request.merchant.name)}, up to ${money(item.maxAmount)}`;
         if (result.status === 'APPROVED') return `Approved ${what}.`;
         if (result.status === 'REJECTED') return `Rejected ${what}.`;
-        return `Not approved: ${what}: ${result.status} (${result.reasons.join(', ')})`;
+        return notApproved(what, result.status, result.reasons);
       },
       (error) => (error.status === 409 ? 'This purchase was already decided or has expired.' : error.message),
     );
