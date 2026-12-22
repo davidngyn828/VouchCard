@@ -331,6 +331,46 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16))
 
+  apps/local-run:
+    dependencies:
+      '@modelcontextprotocol/client':
+        specifier: 2.6.0
+        version: 2.6.0
+      '@modelcontextprotocol/server':
+        specifier: 2.6.0
+        version: 2.6.0
+      '@vouchcard/api-gateway':
+        specifier: workspace:*
+        version: link:../api-gateway
+      '@vouchcard/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@vouchcard/ledger-service':
+        specifier: workspace:*
+        version: link:../ledger-service
+      '@vouchcard/mcp-server':
+        specifier: workspace:*
+        version: link:../mcp-server
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      playwright:
+        specifier: 1.66.1
+        version: 1.66.1
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
+    devDependencies:
+      '@temporalio/testing':
+        specifier: ^1.28.0
+        version: 1.28.0(esbuild@0.28.2)(long@5.3.2)(protobufjs@8.8.1)
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16))
+
   apps/mcp-server:
     dependencies:
       '@modelcontextprotocol/server':

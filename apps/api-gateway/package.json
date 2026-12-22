@@ -2,7 +2,10 @@
   "name": "@vouchcard/api-gateway",
   "private": true,
   "type": "module",
-  "exports": "./src/app.ts",
+  "exports": {
+    ".": "./src/app.ts",
+    "./codes": "./src/codes.ts"
+  },
   "scripts": {
     "start": "tsx src/server.ts",
     "passkey:code": "tsx src/code.ts",

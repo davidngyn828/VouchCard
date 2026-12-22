@@ -22,4 +22,6 @@ const worker = await Worker.create({
   // The only chain there is so far is the simulated one.
   activities: heartbeating(createActivities({ db, ledger: createLedger({ db }), chain: simulatedChain(db) })),
 });
+// Said once it can take work: `pnpm start` waits for this.
+console.log('worker ready');
 await worker.run();

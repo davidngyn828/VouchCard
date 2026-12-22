@@ -36,6 +36,7 @@ TypeScript (ESM, strict), pnpm workspaces, Turborepo, Drizzle ORM, PostgreSQL 17
 | `packages/rail-adapters` | Issuer interface and simulated issuer; x402 formats, signing and simulated chain | Phase 3 |
 | `temporal/workflows` | Stale-hold sweep, x402 billing and monthly statements | Phase 3 |
 | `packages/chaos` | Tests only: stops, kills and starves the services, then checks the books | Phase 5 |
+| `apps/local-run` | `pnpm start`, `pnpm account` and `pnpm demo` on your own machine | Phase 6 |
 
 ## Subsystems
 
@@ -53,5 +54,6 @@ TypeScript (ESM, strict), pnpm workspaces, Turborepo, Drizzle ORM, PostgreSQL 17
 3. Issuer adapters, x402 rail, Temporal workflows
 4. MCP server and enclave proxy
 5. Web console and chaos testing
+6. Easy to run and show
 
 Specs and plans are in `docs/superpowers/`.

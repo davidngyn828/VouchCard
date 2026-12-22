@@ -6,7 +6,10 @@
   "scripts": {
     "db:up": "docker compose up -d --wait postgres redis temporal",
     "test": "turbo run test --concurrency=1",
-    "typecheck": "turbo run typecheck"
+    "typecheck": "turbo run typecheck",
+    "start": "pnpm --filter @vouchcard/local-run start",
+    "account": "pnpm --filter @vouchcard/local-run account",
+    "demo": "pnpm --filter @vouchcard/local-run demo"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

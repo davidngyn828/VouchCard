@@ -11,6 +11,8 @@ reasons, or `unknown`.
 The server holds only the agent's key. It never holds a principal's key or the wallet key, and no tool
 approves a purchase or changes a mandate or limit.
 
+To run everything and try these tools with one command each, see "Getting started" in the [root README](../../README.md). What follows is the manual way.
+
 ## Settings
 
 | Variable | Meaning |

@@ -2,7 +2,11 @@
   "name": "@vouchcard/mcp-server",
   "private": true,
   "type": "module",
-  "exports": "./src/app.ts",
+  "exports": {
+    ".": "./src/app.ts",
+    "./account": "./demo/setup-demo.ts",
+    "./passphrase": "./demo/passphrase.ts"
+  },
   "scripts": {
     "start": "tsx src/server.ts",
     "demo:setup": "tsx demo/setup.ts",

@@ -7,3 +7,5 @@ coverage
 .next
 next-env.d.ts
 .next-test
+.vouchcard/
+.vouchcard-run/

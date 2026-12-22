@@ -5,6 +5,8 @@ mandates. Every change needs a passkey touch.
 
 ## Trying it locally
 
+The quick way is `pnpm start` and `pnpm demo`: see "Getting started" in the [root README](../../README.md). The steps below start each part by hand.
+
 Open it as `http://localhost:3000`: passkeys do not work on an IP address.
 
 1. Start PostgreSQL and Redis (`pnpm db:up`), set the values in `.env.example` in each terminal, and prepare

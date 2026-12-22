@@ -1,0 +1,28 @@
+{
+  "name": "@vouchcard/local-run",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --import tsx src/start-cli.ts",
+    "account": "node --import tsx src/account-cli.ts",
+    "demo": "node --import tsx src/demo-cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@vouchcard/api-gateway": "workspace:*",
+    "@vouchcard/db": "workspace:*",
+    "@vouchcard/ledger-service": "workspace:*",
+    "@vouchcard/mcp-server": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "playwright": "1.66.1",
+    "tsx": "^4.23.16"
+  },
+  "devDependencies": {
+    "@temporalio/testing": "^1.28.0",
+    "@types/pg": "^8.23.1",
+    "vitest": "^5.1.2"
+  }
+}

@@ -2,6 +2,44 @@
 
 Intent-scoped credit for autonomous AI agents. See `CLAUDE.md` for the architecture.
 
+## Getting started
+
+Everything runs on your own machine. You need Node 24, pnpm, Docker (started) and a desktop browser with passkey support.
+
+```sh
+pnpm install
+pnpm --filter @vouchcard/enclave-proxy exec playwright install chromium   # the checkout browser, once
+pnpm start                                                                # leave it running; Ctrl+C stops it
+```
+
+Then, in a second terminal:
+
+```sh
+pnpm demo
+```
+
+The demo makes a demo account (you choose a passphrase for its approval key) and gives you a code to register a passkey at <http://localhost:3000>. A script then plays the agent, pausing before each step:
+
+1. A $20 purchase within the mandate: approved and paid at the demo shop.
+2. A $60 purchase: it waits for you to approve or reject it in the console, with your passkey.
+3. A gambling merchant: denied.
+4. A micro-payment to a paid API: billed by a background job within about a minute.
+
+To set up an account with your own limits, and connect your own agent to it:
+
+```sh
+pnpm account               # asks for a name, limits and a passphrase; prints the command that connects Claude Code
+pnpm account code <name>   # a new passkey code; a code is good for 10 minutes and one use
+```
+
+**What is simulated.** The card issuer, the shop, the paid API and the chain are stand-ins: no real money moves. Without `ANTHROPIC_API_KEY`, the check that a cart matches the mandate's purpose is faked and passes every cart; the amount, merchant category and expiry rules still apply. With the key set, `pnpm start` uses the real check, which is billed to your Anthropic account.
+
+**Where things are.** `pnpm start` uses the local settings in `.env.example`; a variable set in your shell wins. Logs are in `.vouchcard-run/logs`, one file for each service. The demo account is in `.vouchcard-demo/` and your own accounts are in `.vouchcard/accounts/`. Those folders hold keys and are ignored by git. The services listen on this machine only, on ports 3000 and 4001–4010.
+
+**Starting over.** To get a new demo account, delete `.vouchcard-demo/`. To erase all data, stop `pnpm start`, run `docker compose down -v` (this deletes the databases), and delete `.vouchcard-demo/` and `.vouchcard/`: the accounts in them no longer exist.
+
+The sections below describe each part and how to run it by hand.
+
 ## Phase 1
 
 - `packages/mandate-dsl`: Ed25519-signed mandates and deterministic rule evaluation.
@@ -143,20 +181,49 @@ Money is in micro-dollars, as decimal strings.
 - **Overdue has no consequence.** Spending continues up to the credit limit.
 - No interest, fees, documents or notices.
 
+## Phase 4, part 1: MCP server
+
+`apps/mcp-server` lets an agent such as Claude see what it may spend, ask for clearance and pay HTTP 402
+resources. See [its README](apps/mcp-server/README.md) to try it.
+
+## Phase 4, part 2: enclave proxy and checkout
+
+- `apps/enclave-proxy`: pays a cleared purchase with a browser of its own, so the agent never sees a card number (port 4007). It pays only the shops listed in its settings.
+- `apps/card-simulator`: the simulated card issuer, which keeps card numbers in memory only (port 4008), and a demo shop (port 4009).
+
+The MCP server gains `autofill_checkout` (fills a checkout form) and `execute_tokenized_checkout` (sends the card token to the shop). Both answer `paid`, `declined`, `not_attempted` or `unknown`, read from VouchCard's own records and never from the shop's page. Settings, what a checkout page needs and the limits are in the [MCP server's README](apps/mcp-server/README.md#the-proxys-settings).
+
+## Phase 5, part 1: the console, acting
+
+- `apps/web-console`: Next.js, at <http://localhost:3000>. Approve or reject waiting purchases, create, replace and revoke mandates, and manage passkeys.
+- `apps/api-gateway`: the console's back end (port 4010).
+
+Every change needs its own passkey touch, so no service holds a key that can sign for you. See [the console's README](apps/web-console/README.md).
+
+## Phase 5, part 2: the console, watching
+
+- **Activity:** purchase requests, card charges, refunds and micro-payments, updating by itself, with why anything was refused.
+- **Ledger:** a chart of available, held and owed credit, and both sides of every transaction.
+- **Evidence:** one page for each purchase, from the signed mandate to what the merchant charged, saying whether each signature still checks out. It downloads as one file.
+
+## Phase 5, part 3: chaos testing
+
+`packages/chaos` contains tests only. They stop, kill and starve the services partway through each flow, then check that the books still balance. [What VouchCard does when something fails](docs/failure-behavior.md) lists each failure, what clears it up, how long that takes, and the known gaps.
+
+## Phase 6: easy to run and show
+
+`apps/local-run`: the `pnpm start`, `pnpm account` and `pnpm demo` commands described under [Getting started](#getting-started).
+
 ## Running the tests
 
 Needs Node 24, pnpm and Docker (PostgreSQL, Redis and Temporal). The first test run downloads Temporal's test servers.
 
 ```sh
 pnpm install
+pnpm --filter @vouchcard/enclave-proxy exec playwright install chromium
 pnpm db:up
 pnpm test
 pnpm typecheck
 ```
 
 The database role `vouch_app` is created without a password. The tests set a local one; any other environment must set its own with `ALTER ROLE vouch_app PASSWORD ...`.
-
-## Phase 4 part 1: MCP server
-
-`apps/mcp-server` lets an agent such as Claude see what it may spend, ask for clearance and pay HTTP 402
-resources. See [its README](apps/mcp-server/README.md) to try it.
