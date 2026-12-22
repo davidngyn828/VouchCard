@@ -4,3 +4,6 @@ node_modules
 coverage
 .superpowers
 .vouchcard-demo/
+.next
+next-env.d.ts
+.next-test

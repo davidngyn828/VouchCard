@@ -1,9 +1,10 @@
+import { passkeyProofSchema } from '@vouchcard/mandate-dsl';
 import { authenticate, describeIssues, signedJsonApp } from '@vouchcard/request-auth';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { clear } from './clear';
 import { HttpError, type Deps } from './context';
-import { decide } from './decide';
+import { decide, decideWithPasskey } from './decide';
 import { listMandates } from './mandates';
 import { getClearance } from './read';
 import { clearRequestSchema } from './schema';
@@ -38,6 +39,13 @@ export function buildApp(deps: Deps): FastifyInstance {
     const parsed = decision.safeParse(request.body);
     if (!parsed.success) throw new HttpError(400, 'expected decision and signature');
     return decide(deps, actor, request.params.id, parsed.data);
+  });
+
+  const passkeyDecision = z.strictObject({ decision: z.enum(['APPROVE', 'REJECT']), passkey: passkeyProofSchema });
+  app.post<{ Params: { id: string } }>('/v1/intents/:id/passkey-decision', async (request) => {
+    const parsed = passkeyDecision.safeParse(request.body);
+    if (!parsed.success) throw new HttpError(400, 'expected decision and passkey');
+    return decideWithPasskey(deps, request.params.id, parsed.data);
   });
 
   return app;

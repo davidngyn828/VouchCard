@@ -77,7 +77,8 @@ secrets are within its reach. A real boundary needs the services on another mach
    ```
 
 5. Ask the agent to check its headroom, to pay for `http://127.0.0.1:4006/data`, and to buy something for $60.
-6. Decide the waiting purchase yourself: `pnpm --filter @vouchcard/mcp-server demo:approve <clearanceId>`.
+6. Decide the waiting purchase yourself: `pnpm --filter @vouchcard/mcp-server demo:approve <clearanceId>`, or in
+   the web console with a passkey (`apps/web-console/README.md`).
 
 7. Ask the agent to buy something for $20 from `Acme Supplies` at `http://127.0.0.1:4009`, then to check out at
    `http://127.0.0.1:4009/checkout?total=20.00` (or, without a browser,

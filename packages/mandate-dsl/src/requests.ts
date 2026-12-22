@@ -1,5 +1,6 @@
 import { createHash, sign, verify } from 'node:crypto';
 import canonicalize from 'canonicalize';
+import { decisionBytes } from './bytes';
 
 const MAX_SKEW_MS = 300_000;
 
@@ -19,9 +20,7 @@ const requestBytes = (p: SignedParts) =>
     ['vouchcard:request:v1', p.orgId, p.actorId, p.method.toUpperCase(), p.path, p.timestamp, sha256(p.body)].join('\n'),
   );
 
-const decisionBytes = (d: Decision) => Buffer.from(`vouchcard:approval:v1\n${canonicalize(d)}`);
-
-function check(bytes: Buffer, signature: string, publicKeyPem: string): boolean {
+function check(bytes: Uint8Array, signature: string, publicKeyPem: string): boolean {
   try {
     return verify(null, bytes, publicKeyPem, Buffer.from(signature, 'base64'));
   } catch {

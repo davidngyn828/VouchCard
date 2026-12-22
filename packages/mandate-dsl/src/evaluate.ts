@@ -1,4 +1,5 @@
 import { parseMicros, type Micros } from './money';
+import type { PasskeyKey } from './passkey';
 import { signedMandateSchema } from './schema';
 import { verifyMandate } from './signing';
 
@@ -26,10 +27,10 @@ export type Evaluation = { decision: 'ALLOW' | 'ESCALATE' | 'DENY'; reasons: Rea
 
 const deny = (...reasons: Reason[]): Evaluation => ({ decision: 'DENY', reasons });
 
-export function evaluateMandate(signed: unknown, publicKeyPem: string, ctx: SpendContext): Evaluation {
+export function evaluateMandate(signed: unknown, signer: string | PasskeyKey, ctx: SpendContext): Evaluation {
   const parsed = signedMandateSchema.safeParse(signed);
   if (!parsed.success) return deny('MALFORMED');
-  if (!verifyMandate(parsed.data, publicKeyPem)) return deny('BAD_SIGNATURE');
+  if (!verifyMandate(parsed.data, signer)) return deny('BAD_SIGNATURE');
   const m = parsed.data.mandate;
   // Context comes from callers too: a number or padded MCC would slip past the blocked list.
   const badMcc = ctx.mcc !== undefined && (typeof ctx.mcc !== 'string' || !/^\d{4}$/.test(ctx.mcc));

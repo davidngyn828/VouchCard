@@ -38,7 +38,23 @@ export const mandateSchema = z.strictObject({
 
 export type Mandate = z.infer<typeof mandateSchema>;
 
-export const signedMandateSchema = z.strictObject({ mandate: mandateSchema, signature: z.base64() });
+const base64url = z.string().min(1).max(4096).regex(/^[A-Za-z0-9_-]+$/);
+
+/** What a passkey returns for one signature. */
+export const passkeyProofSchema = z.strictObject({
+  credentialId: base64url,
+  authenticatorData: base64url,
+  clientDataJSON: base64url,
+  signature: base64url,
+});
+
+export type PasskeyProof = z.infer<typeof passkeyProofSchema>;
+
+/** Signed with the principal's Ed25519 key, or with one of their passkeys. */
+export const signedMandateSchema = z.union([
+  z.strictObject({ mandate: mandateSchema, signature: z.base64() }),
+  z.strictObject({ mandate: mandateSchema, passkey: passkeyProofSchema }),
+]);
 
 export type SignedMandate = z.infer<typeof signedMandateSchema>;
 

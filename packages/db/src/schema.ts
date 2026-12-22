@@ -25,6 +25,30 @@ export const principalKeys = pgTable('principal_keys', {
   createdAt: createdAt(),
 }, (t) => [unique().on(t.orgId, t.principalId)]);
 
+/** A principal's WebAuthn credentials. Removed ones stay: mandates they signed are still checked. */
+export const passkeys = pgTable('passkeys', {
+  id: id(),
+  orgId: orgId(),
+  principalKeyId: uuid('principal_key_id').notNull().references(() => principalKeys.id),
+  credentialId: text('credential_id').notNull().unique(),
+  publicKey: text('public_key').notNull(),
+  rpId: text('rp_id').notNull(),
+  origin: text('origin').notNull(),
+  name: text('name').notNull(),
+  createdAt: createdAt(),
+  removedAt: at('removed_at'),
+});
+
+/** One-time codes that let a principal register a passkey. Only the hash is kept. */
+export const registrationCodes = pgTable('registration_codes', {
+  codeHash: text('code_hash').primaryKey(),
+  orgId: orgId(),
+  principalKeyId: uuid('principal_key_id').notNull().references(() => principalKeys.id),
+  expiresAt: at('expires_at').notNull(),
+  usedAt: at('used_at'),
+  createdAt: createdAt(),
+});
+
 export const agentIdentities = pgTable('agent_identities', {
   id: id(),
   orgId: orgId(),

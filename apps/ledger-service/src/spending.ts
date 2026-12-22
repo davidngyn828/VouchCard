@@ -4,7 +4,7 @@ import { evaluateMandate } from '@vouchcard/mandate-dsl';
 import { eq } from 'drizzle-orm';
 import { assertAmount, runOperation } from './core';
 import { NotFoundError } from './errors';
-import { findMandate } from './mandates';
+import { findMandate, signerFor } from './mandates';
 import { spendFor } from './spend';
 import type { Ctx, Micros, OpBase, OpResult, Tx } from './types';
 
@@ -36,7 +36,7 @@ async function assess(tx: Tx, check: Check, channel: 'card' | 'micro', mcc: stri
 
   const spent = await spendFor(tx, mandate.chainId, now);
   const { agentDid, amount, currency, firstTimeMerchant, payee } = check;
-  const evaluation = evaluateMandate(mandate.document, key!.publicKey, {
+  const evaluation = evaluateMandate(mandate.document, await signerFor(tx, key!, mandate.document as object, 'spend'), {
     now, agentDid, amount, currency, channel, mcc, firstTimeMerchant, payee,
     spentToday: spent.today,
     spentThisMonth: spent.month,

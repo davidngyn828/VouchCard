@@ -1,0 +1,30 @@
+{
+  "name": "@vouchcard/web-console",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "NEXT_TELEMETRY_DISABLED=1 next dev -H 127.0.0.1 -p 3000",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@vouchcard/mandate-dsl": "workspace:*",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vouchcard/api-gateway": "workspace:*",
+    "@vouchcard/db": "workspace:*",
+    "@vouchcard/intent-gatekeeper": "workspace:*",
+    "@vouchcard/ledger-service": "workspace:*",
+    "@vouchcard/unlock-store": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "playwright": "1.66.1",
+    "tailwindcss": "^4.3.5",
+    "vitest": "^5.1.2"
+  }
+}

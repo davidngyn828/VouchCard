@@ -26,13 +26,13 @@ TypeScript (ESM, strict), pnpm workspaces, Turborepo, Drizzle ORM, PostgreSQL 17
 | `apps/billing-service` | Statements and bank repayments | Phase 3 |
 | `packages/statements` | Issues monthly statements and their status | Phase 3 |
 | `packages/request-auth` | Signed agent and principal requests | Phase 3 |
-| `apps/api-gateway` | Public API, auth, idempotency | later |
+| `apps/api-gateway` | The console's back end: passkeys, sessions, reads and mandates | Phase 5 |
 | `apps/intent-gatekeeper` | Async semantic check of cart against mandate | Phase 2 |
 | `apps/jit-auth-engine` | Card authorization webhook | Phase 2 |
 | `apps/mcp-server` | Agent-facing tools over MCP, and a local trial | Phase 4 |
 | `apps/enclave-proxy` | Pays at listed shops without showing the agent a card | Phase 4 |
 | `apps/card-simulator` | Simulated card issuer and demo shop | Phase 4 |
-| `apps/web-console` | Dashboard and approvals | later |
+| `apps/web-console` | Approvals and mandates, signed with a passkey | Phase 5 |
 | `packages/rail-adapters` | Issuer interface and simulated issuer; x402 formats, signing and simulated chain | Phase 3 |
 | `temporal/workflows` | Stale-hold sweep, x402 billing and monthly statements | Phase 3 |
 

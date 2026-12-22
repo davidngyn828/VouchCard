@@ -127,6 +127,20 @@
       "when": 1797953883467,
       "tag": "0017_proxy_role",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797955139450,
+      "tag": "0018_narrow_shocker",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797955140099,
+      "tag": "0019_gateway_role",
+      "breakpoints": true
     }
   ]
 }
