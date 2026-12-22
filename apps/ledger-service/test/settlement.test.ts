@@ -77,12 +77,18 @@ describe('settlement', () => {
     expect((await w.reserve(20n * USD)).reasons).toEqual(['OVER_DAILY']);
   });
 
-  test('repayment restores credit, and overpayment is refused', async () => {
+  test('repayment restores credit', async () => {
     const w = await world();
     await w.capture(await w.hold(100n * USD), 82n * USD);
-    await expect(w.repay(83n * USD)).rejects.toThrow(InvalidRequestError);
     await w.repay(82n * USD);
     expect(await w.balances()).toMatchObject(state(1000n, 0n, 0n));
+  });
+
+  test('a repayment above what is owed leaves a credit balance', async () => {
+    const w = await world();
+    await w.capture(await w.hold(100n * USD), 82n * USD);
+    expect((await w.repay(100n * USD)).status).toBe('POSTED');
+    expect(await w.balances()).toMatchObject(state(1018n, 0n, -18n));
   });
 
   test('a redelivered settlement or payment posts once', async () => {

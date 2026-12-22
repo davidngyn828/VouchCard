@@ -78,6 +78,27 @@
       "when": 1797937013326,
       "tag": "0010_payment_transitions",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797939882824,
+      "tag": "0011_statements",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797939883519,
+      "tag": "0012_statement_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797939968570,
+      "tag": "0013_ledger_entry_index",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,22 @@
+{
+  "name": "@vouchcard/statements",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@vouchcard/db": "workspace:*",
+    "@vouchcard/unlock-store": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "@vouchcard/ledger-service": "workspace:*",
+    "@vouchcard/mandate-dsl": "workspace:*",
+    "vitest": "^5.1.2"
+  }
+}

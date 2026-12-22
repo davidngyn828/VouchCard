@@ -344,3 +344,69 @@ describe('x402 payments', () => {
     await expect(app.query('delete from simulated_chain_uses')).rejects.toThrow(/permission denied/);
   });
 });
+
+describe('statements', () => {
+  async function seed() {
+    const org = randomUUID();
+    await app.query('insert into organizations (id, name) values ($1, $2)', [org, 'test']);
+    const statement = (month: string, id = randomUUID()) =>
+      app.query(
+        `insert into statements (id, org_id, month, period_end, opening_micros, closing_micros, amount_due_micros, due_at)
+         values ($1, $2, $3, now(), 0, 0, 0, now())`,
+        [id, org, month],
+      );
+    const line = (statementId: string, ledgerTxId: string, orgId = org) =>
+      app.query(
+        `insert into statement_lines (id, statement_id, org_id, ledger_tx_id, at, kind, amount_micros, description)
+         values ($1, $2, $3, $4, now(), 'CARD', 100, '')`,
+        [randomUUID(), statementId, orgId, ledgerTxId],
+      );
+    const issue = async (month: string, ledgerTxId: string) => {
+      const id = randomUUID();
+      await inTx(app, async () => {
+        await statement(month, id);
+        await line(id, ledgerTxId);
+      });
+      return id;
+    };
+    return { org, statement, line, issue, tx: () => insertTx(app, org) };
+  }
+
+  test('one statement per organization and month', async () => {
+    const s = await seed();
+    await s.statement('2026-01');
+    await expect(s.statement('2026-01')).rejects.toThrow(/duplicate key/);
+    await expect(s.statement('2026-13')).rejects.toThrow(/statement_month/);
+  });
+
+  test('a line cannot be added to a statement issued earlier, or for another organization', async () => {
+    const s = await seed();
+    const id = await s.issue('2026-01', await s.tx());
+    await expect(s.line(id, await s.tx())).rejects.toThrow(/statement_line_outside/);
+    const other = await seed();
+    const tx = await s.tx();
+    const fresh = randomUUID();
+    await expect(
+      inTx(app, async () => {
+        await s.statement('2026-02', fresh);
+        await other.line(fresh, tx);
+      }),
+    ).rejects.toThrow(/statement_line_outside/);
+  });
+
+  test('a ledger transaction is on one line only', async () => {
+    const s = await seed();
+    const tx = await s.tx();
+    await s.issue('2026-01', tx);
+    await expect(s.issue('2026-02', tx)).rejects.toThrow(/duplicate key/);
+  });
+
+  test.each([
+    ['statements', `closing_micros = 1`],
+    ['statement_lines', `amount_micros = 1`],
+    ['bank_payments', `amount_micros = 1`],
+  ])('the app role cannot update or delete %s', async (table, set) => {
+    await expect(app.query(`update ${table} set ${set}`)).rejects.toThrow(/permission denied/);
+    await expect(app.query(`delete from ${table}`)).rejects.toThrow(/permission denied/);
+  });
+});

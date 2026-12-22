@@ -23,6 +23,8 @@ TypeScript (ESM, strict), pnpm workspaces, Turborepo, Drizzle ORM, PostgreSQL 17
 | `packages/unlock-store` | Redis unlocks and merchant matching | Phase 2 |
 | `apps/settlement-service` | Captures, reversals and refunds | Phase 3 |
 | `apps/payment-service` | Signs x402 payments against a mandate | Phase 3 |
+| `apps/billing-service` | Statements and bank repayments | Phase 3 |
+| `packages/statements` | Issues monthly statements and their status | Phase 3 |
 | `packages/request-auth` | Signed agent and principal requests | Phase 3 |
 | `apps/api-gateway` | Public API, auth, idempotency | later |
 | `apps/intent-gatekeeper` | Async semantic check of cart against mandate | Phase 2 |
@@ -31,7 +33,7 @@ TypeScript (ESM, strict), pnpm workspaces, Turborepo, Drizzle ORM, PostgreSQL 17
 | `apps/enclave-proxy` | PCI-isolated checkout filling | later |
 | `apps/web-console` | Dashboard and approvals | later |
 | `packages/rail-adapters` | Issuer interface and simulated issuer; x402 formats, signing and simulated chain | Phase 3 |
-| `temporal/workflows` | Stale-hold sweep and x402 billing (statements later) | Phase 3 |
+| `temporal/workflows` | Stale-hold sweep, x402 billing and monthly statements | Phase 3 |
 
 ## Subsystems
 

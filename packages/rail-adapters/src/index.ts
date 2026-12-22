@@ -1,5 +1,5 @@
 export * from './types';
-export { signWebhook } from './hmac';
+export { signWebhook, verifyWebhook } from './hmac';
 export { simulatedIssuer } from './simulated';
 export * from './x402/assets';
 export * from './x402/chain';

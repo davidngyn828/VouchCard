@@ -15,6 +15,7 @@
     "@vouchcard/db": "workspace:*",
     "@vouchcard/ledger-service": "workspace:*",
     "@vouchcard/rail-adapters": "workspace:*",
+    "@vouchcard/statements": "workspace:*",
     "@vouchcard/unlock-store": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1"

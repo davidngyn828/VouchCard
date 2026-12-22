@@ -113,6 +113,36 @@ It answers `{paymentId, state, reasons, paymentSignature?}`. Send `paymentSignat
 - The payment terms come from the agent. A hijacked agent can name its own wallet as the seller, and a blockchain has no chargeback. The mandate's limits, the $1 ceiling and first-time-seller refusal are the bounds.
 - Revoking a mandate does not cancel a payment already signed.
 
+## Phase 3, part 3: statements
+
+- `packages/statements`: issues one bill per organization for each completed UTC month, and works out whether it is paid.
+- `apps/billing-service`: serves statements and receives repayments from the bank (port 4005).
+- `temporal/workflows`: daily, issues every missing statement.
+
+```sh
+pnpm --filter @vouchcard/billing-service start     # DATABASE_URL, BANK_WEBHOOK_SECRET
+```
+
+| Endpoint | Caller | Purpose |
+|---|---|---|
+| `GET /v1/statements` | principal | list statements, newest first |
+| `GET /v1/statements/:id?page=1` | principal | totals by kind, x402 totals by seller, and 100 lines a page |
+| `POST /webhooks/bank/repayments` | bank | `{payment_ref, org_id, amount_cents}`, signed like the card issuer's webhooks |
+
+Money is in micro-dollars, as decimal strings.
+
+- A statement never changes. A charge recorded late goes on the next one.
+- The amount due is the closing balance rounded down to whole cents; the remainder carries forward.
+- Due on the 15th of the following month, or 14 days after issue if that is later.
+- Repayments and refunds pay a statement. Status is `DUE`, `PAID` or `OVERDUE`.
+- A repayment above what is owed leaves a credit balance.
+
+### Limits
+
+- **The bank is simulated**, and nothing collects automatically.
+- **Overdue has no consequence.** Spending continues up to the credit limit.
+- No interest, fees, documents or notices.
+
 ## Running the tests
 
 Needs Node 24, pnpm and Docker (PostgreSQL, Redis and Temporal). The first test run downloads Temporal's test servers.

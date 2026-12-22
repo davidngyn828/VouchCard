@@ -109,6 +109,7 @@ export const ledgerEntries = pgTable('ledger_entries', {
 }, (t) => [
   check('entry_direction', sql`${t.direction} in ('DEBIT','CREDIT')`),
   check('entry_positive', sql`${t.amountMicros} > 0`),
+  index('ledger_entries_account').on(t.accountId),
 ]);
 
 export const holds = pgTable('holds', {
@@ -254,3 +255,43 @@ export const chainUses = pgTable('simulated_chain_uses', {
   nonce: text('nonce').notNull(),
   createdAt: createdAt(),
 }, (t) => [primaryKey({ columns: [t.network, t.asset, t.payer, t.nonce] })]);
+
+/** A monthly bill. Never changes once issued. */
+export const statements = pgTable('statements', {
+  id: id(),
+  orgId: orgId(),
+  month: text('month').notNull(),
+  periodEnd: at('period_end').notNull(),
+  openingMicros: micros('opening_micros'),
+  closingMicros: micros('closing_micros'),
+  amountDueMicros: micros('amount_due_micros'),
+  dueAt: at('due_at').notNull(),
+  issuedAt: at('issued_at').notNull().defaultNow(),
+  dbTxid: xid8('db_txid').notNull().default(sql`pg_current_xact_id()`),
+}, (t) => [
+  unique().on(t.orgId, t.month),
+  check('statement_month', sql`${t.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+]);
+
+export const statementLines = pgTable('statement_lines', {
+  id: id(),
+  statementId: uuid('statement_id').notNull().references(() => statements.id),
+  orgId: orgId(),
+  ledgerTxId: uuid('ledger_tx_id').notNull().unique().references(() => ledgerTransactions.id),
+  at: at('at').notNull(),
+  kind: text('kind', { enum: ['CARD', 'X402', 'REFUND', 'REPAYMENT', 'OTHER'] }).notNull(),
+  /** Signed effect on what is owed. */
+  amountMicros: micros('amount_micros'),
+  description: text('description').notNull(),
+}, (t) => [
+  check('statement_line_kind', sql`${t.kind} in ('CARD','X402','REFUND','REPAYMENT','OTHER')`),
+  index('statement_lines_page').on(t.statementId, t.at, t.id),
+]);
+
+/** Each bank reference, once across all organizations. */
+export const bankPayments = pgTable('bank_payments', {
+  paymentRef: text('payment_ref').primaryKey(),
+  orgId: orgId(),
+  amountMicros: micros('amount_micros'),
+  createdAt: createdAt(),
+});

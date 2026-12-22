@@ -78,13 +78,13 @@ export async function refund(ctx: Ctx, op: OpBase & { amount: Micros; refundRef:
   });
 }
 
+/** Money that has arrived is never refused: beyond what is owed, it leaves a credit balance. */
 export async function repayBalance(ctx: Ctx, op: OpBase & { amount: Micros; paymentRef: string }): Promise<OpResult> {
   assertAmount(op.amount);
   const { amount } = op;
   const externalRef = requireRef(op.paymentRef);
 
-  return runOperation(ctx, { op, type: 'REPAY_BALANCE', externalRef, hashInput: { amount, externalRef } }, async (_tx, balances) => {
-    if (amount > balances.receivable) throw new InvalidRequestError('repayment exceeds amount owed');
+  return runOperation(ctx, { op, type: 'REPAY_BALANCE', externalRef, hashInput: { amount, externalRef } }, async () => {
     const moves: Move[] = [{ debit: 'SETTLED_RECEIVABLES', credit: 'AVAILABLE_CREDIT', amount }];
     return { ...posted, amount, moves, flags: [] };
   });

@@ -3,10 +3,12 @@ import { ScheduleAlreadyRunning, ScheduleOverlapPolicy, type Client } from '@tem
 export const TASK_QUEUE = 'vouch-sweep';
 export const SCHEDULE_ID = 'vouch-sweep';
 export const PAYMENTS_SCHEDULE_ID = 'vouch-payments';
+export const STATEMENTS_SCHEDULE_ID = 'vouch-statements';
 
 const SCHEDULES = [
   { scheduleId: SCHEDULE_ID, every: '15 minutes', workflowType: 'sweepWorkflow' },
   { scheduleId: PAYMENTS_SCHEDULE_ID, every: '1 minute', workflowType: 'paymentsWorkflow' },
+  { scheduleId: STATEMENTS_SCHEDULE_ID, every: '1 day', workflowType: 'statementsWorkflow' },
 ] as const;
 
 /** Create whichever schedules are not there yet. */
