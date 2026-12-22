@@ -11,6 +11,9 @@ export const repaymentSchema = z.strictObject({
   amount_cents: z.number().int().positive().max(100_000_000_000),
 });
 
+/** The ledger key and reference of a repayment. */
+export const repaymentKey = (paymentRef: string): string => `bank:${paymentRef}`;
+
 /**
  * Post money the bank says has arrived. The reference is claimed first, so it can only ever mean one
  * organization and amount; posting is keyed by it, so a redelivery finishes what was interrupted.
@@ -31,7 +34,7 @@ export async function receiveRepayment(
   if (claimed!.orgId !== orgId || claimed!.amountMicros !== amount) {
     throw new HttpError(409, 'payment reference reused with different content');
   }
-  const ref = `bank:${payment_ref}`;
+  const ref = repaymentKey(payment_ref);
   await ledger.repayBalance({ orgId, idempotencyKey: ref, amount, paymentRef: ref });
   return { status: 'POSTED' };
 }

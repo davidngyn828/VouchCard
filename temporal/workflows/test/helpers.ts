@@ -52,17 +52,38 @@ export async function world() {
       merchantNameNormalized: 'ACME', requestedMicros: 100n * USD, maxMicros: 103n * USD, mcc: '5734', currency: 'USD',
       firstTimeMerchant: true, status: 'APPROVED', traceId: 't',
     });
+    const token = `tok_${randomBytes(32).toString('hex')}`;
     const [card] = await db.insert(virtualCards).values({
-      orgId, clearanceId, mandateId, issuerProvider: 'simulated', token: `tok_${randomBytes(32).toString('hex')}`,
+      orgId, clearanceId, mandateId, issuerProvider: 'simulated', token,
       cardType: 'SINGLE_USE', status: 'ACTIVE',
     }).returning();
     const holdId = await hold(clearanceId);
     const txId = `tx_${randomUUID()}`;
     await db.insert(cardTransactions).values({
       orgId, cardId: card!.id, clearanceId, issuerProvider: 'simulated', issuerTxId: txId, state, fingerprint: 'f',
-      mcc: '5734', merchantDescriptor: 'ACME', amountMicros: 100n * USD, payload: {},
+      mcc: '5734', merchantDescriptor: 'ACME', amountMicros: 100n * USD, payload: {}, holdId,
     });
-    return { holdId, txId };
+    return { holdId, txId, token };
+  }
+
+  /** A clearance and its card as an interrupted request leaves them. */
+  async function request(values: Partial<typeof intentClearances.$inferInsert> = {}) {
+    const id = randomUUID();
+    await db.insert(intentClearances).values({
+      id, orgId, agentId: agent!.id, mandateId, idempotencyKey: randomUUID(), requestHash: 'h', request: {},
+      merchantNameNormalized: 'ACME', requestedMicros: 100n * USD, maxMicros: 103n * USD, mcc: '5734', currency: 'USD',
+      firstTimeMerchant: true, status: 'PROCESSING', traceId: 't', ...values,
+    });
+    await db.insert(virtualCards).values({
+      orgId, clearanceId: id, mandateId, issuerProvider: 'simulated', token: `tok_${randomBytes(32).toString('hex')}`,
+      cardType: 'SINGLE_USE', status: 'ACTIVE',
+    });
+    const read = async () => {
+      const [row] = await db.select().from(intentClearances).where(eq(intentClearances.id, id));
+      const [card] = await db.select().from(virtualCards).where(eq(virtualCards.clearanceId, id));
+      return { status: row!.status, reasons: row!.reasons, card: card!.status };
+    };
+    return { id, read };
   }
 
   const balances = async () => {
@@ -74,5 +95,5 @@ export async function world() {
   const txState = async (id: string) =>
     (await db.select().from(cardTransactions).where(eq(cardTransactions.issuerTxId, id)))[0]!;
 
-  return { ledger, orgId, hold, charge, balances, holdStatus, txState };
+  return { ledger, orgId, hold, charge, request, balances, holdStatus, txState };
 }

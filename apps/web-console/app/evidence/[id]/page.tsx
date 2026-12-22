@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Button, Card } from '../../../components/ui';
 import { useLoad } from '../../../components/use-load';
 import { printable } from '../../../lib/text';
-import { APPROVAL, money, when } from '../../../lib/words';
+import { APPROVAL, money, when, reason } from '../../../lib/words';
 
 type Check = 'VERIFIES' | 'FAILS';
 type Evidence = {
@@ -62,7 +62,7 @@ const Line = ({ at, text }: { at: string; text: string }) => (
   </li>
 );
 
-const listed = (reasons: string[]) => (reasons.length ? ` (${reasons.join(', ')})` : '');
+const listed = (reasons: string[]) => (reasons.length ? ` (${reasons.map(reason).join(', ')})` : '');
 
 export default function EvidencePage() {
   const { id } = useParams<{ id: string }>();

@@ -13,7 +13,7 @@ const posted = (orgId: string, result: OpResult): Applied => ({
 });
 
 /** Post one event. Every ledger write is keyed by the event, so running it again posts nothing new. */
-export async function applyEvent(deps: Deps, event: SettlementEvent): Promise<Applied> {
+export async function applyEvent(deps: Omit<Deps, 'secret'>, event: SettlementEvent): Promise<Applied> {
   const provider = deps.adapter.provider;
   const [card] = await deps.db.select().from(virtualCards)
     .where(and(eq(virtualCards.token, event.cardToken), eq(virtualCards.issuerProvider, provider)));

@@ -5,6 +5,8 @@ import { EventConflictError } from './errors';
 import { recordEvent } from './record';
 
 export type { Deps };
+export { recordEvent } from './record';
+export { replayEvents } from './replay';
 
 export function buildApp(deps: Deps): FastifyInstance {
   const app = Fastify({ bodyLimit: 16 * 1024 });

@@ -186,6 +186,8 @@ export const intentClearances = pgTable('intent_clearances', {
   unique().on(t.orgId, t.agentId, t.idempotencyKey),
   index('clearances_org_time').on(t.orgId, t.createdAt),
   index('clearances_merchant').on(t.orgId, t.merchantNameNormalized),
+  // The sweep looks for these every run; there are only ever a few.
+  index('clearances_processing').on(t.createdAt).where(sql`${t.status} = 'PROCESSING'`),
   check('clearance_status', sql`${t.status} in ('PROCESSING','DENIED','PENDING_APPROVAL','APPROVED','REJECTED','EXPIRED')`),
   check('clearance_currency', sql`${t.currency} = 'USD'`),
 ]);
@@ -260,6 +262,7 @@ export const cardEvents = pgTable('card_events', {
   index('card_events_org_time').on(t.orgId, t.createdAt),
   // The console finds a card's events by the token in them, which no column holds.
   index('card_events_card').on(sql`(${t.payload} ->> 'card_token')`),
+  index('card_events_unposted').on(t.createdAt).where(sql`${t.outcome} is null`),
   check('card_event_type', sql`${t.type} in ('capture','reversal','refund')`),
   check('card_event_outcome', sql`${t.outcome} in ('POSTED','NOOP','UNMATCHED')`),
 ]);

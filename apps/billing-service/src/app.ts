@@ -8,6 +8,9 @@ import { z } from 'zod';
 import { getStatement, listStatements } from './read';
 import { receiveRepayment, repaymentSchema } from './repay';
 
+export { receiveRepayment } from './repay';
+export { replayRepayments } from './replay';
+
 export type Deps = { db: Db; ledger: Ledger; bankSecret: string; now?: () => Date };
 
 const pageSchema = z.coerce.number().int().min(1).max(100_000).default(1);

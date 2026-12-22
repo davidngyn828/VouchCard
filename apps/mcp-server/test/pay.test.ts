@@ -3,17 +3,10 @@ import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { payments } from '@vouchcard/db';
 import { eq } from 'drizzle-orm';
-import { afterAll, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { startSeller } from '../demo/seller';
 import { serverFactory } from '../src/app';
-import { connect, connectTo, db, world } from './helpers';
-
-const closers: (() => unknown)[] = [];
-afterAll(async () => {
-  for (const close of closers) await close();
-});
-
-const address = () => `0x${randomBytes(20).toString('hex')}`;
+import { address, closers, connect, connectTo, db, odd, world } from './helpers';
 
 /** A world whose server may reach one local seller. */
 async function shop(options: Parameters<typeof world>[0] & { price?: bigint } = {}) {
@@ -22,29 +15,6 @@ async function shop(options: Parameters<typeof world>[0] & { price?: bigint } = 
   const w = await world({ ...options, config: { localHosts: [new URL(seller.url).host] } });
   const input = (over: object = {}) => ({ purchaseId: randomUUID(), mandateId: w.mandateId, url: seller.url, ...over });
   return { ...w, seller, input };
-}
-
-/** A seller written for one test: asks for payment, then does `paid` with the signed request. */
-async function odd(paid: (header: string, res: Parameters<RequestListener>[1]) => void, options: Parameters<typeof world>[0] = {}) {
-  const good = await startSeller(db, { port: 0, priceMicros: 4_000n, payTo: address() });
-  closers.push(good.close);
-  const required = (await fetch(good.url)).headers.get('payment-required')!;
-  const headers: string[] = [];
-  const server = createServer((req, res) => {
-    const header = req.headers['payment-signature'];
-    if (typeof header !== 'string') return void res.writeHead(402, { 'payment-required': required }).end();
-    headers.push(header);
-    paid(header, res);
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  closers.push(() => {
-    server.closeAllConnections();
-    server.close();
-  });
-  const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const w = await world({ ...options, config: { localHosts: [host] } });
-  const input = { purchaseId: randomUUID(), mandateId: w.mandateId, url: `http://${host}/data` };
-  return { ...w, input, headers };
 }
 
 describe('paying for a resource', () => {

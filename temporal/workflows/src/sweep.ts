@@ -1,20 +1,49 @@
-import { cardTransactions, holds, type Db } from '@vouchcard/db';
+import { replayRepayments } from '@vouchcard/billing-service';
+import { cardTransactions, holds, intentClearances, virtualCards, type Db } from '@vouchcard/db';
 import { HoldClosedError, type Ledger } from '@vouchcard/ledger-service';
+import { simulatedIssuer } from '@vouchcard/rail-adapters';
+import { replayEvents } from '@vouchcard/settlement-service';
 import { safeError } from '@vouchcard/unlock-store';
-import { and, eq, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 
 export const STALE_AUTHORIZATION_MS = 5 * 60_000;
 export const HOLD_EXPIRY_MS = 7 * 24 * 60 * 60_000;
 
 export type Deps = { db: Db; ledger: Ledger; now?: () => Date };
-export type SweepResult = { declined: number; orphaned: number; expired: number; failed: number };
+export type SweepResult = { interrupted: number; events: number; repayments: number; declined: number; orphaned: number; expired: number; failed: number };
 
 /** Clear up what nobody will finish. Safe to run twice, or beside settlement. */
 export async function sweep(deps: Deps): Promise<SweepResult> {
   const { db, ledger } = deps;
   const now = (deps.now?.() ?? new Date()).getTime();
   const stale = new Date(now - STALE_AUTHORIZATION_MS);
-  const result: SweepResult = { declined: 0, orphaned: 0, expired: 0, failed: 0 };
+  const result: SweepResult = { interrupted: 0, events: 0, repayments: 0, declined: 0, orphaned: 0, expired: 0, failed: 0 };
+
+  // Money that has moved is posted before any hold it draws on can be released below.
+  // The only issuer there is so far is the simulated one.
+  const events = await replayEvents({ db, ledger, adapter: simulatedIssuer, now: deps.now }, stale);
+  result.events = events.posted;
+  result.failed += events.failed;
+
+  const repayments = await replayRepayments({ db, ledger }, stale);
+  result.repayments = repayments.posted;
+  result.failed += repayments.failed;
+
+  // A request nobody will finish. An approved one is timed from the end of the window it was approved in.
+  // Together or not at all: a denied clearance must never keep a usable card.
+  result.interrupted = await db.transaction(async (tx) => {
+    const rows = await tx.update(intentClearances).set({ status: 'DENIED', reasons: ['INTERRUPTED'] })
+      .where(and(eq(intentClearances.status, 'PROCESSING'), or(
+        and(isNull(intentClearances.decisionSignature), lt(intentClearances.createdAt, stale)),
+        and(isNotNull(intentClearances.decisionSignature), lt(intentClearances.expiresAt, stale)),
+      )))
+      .returning({ id: intentClearances.id });
+    if (rows.length > 0) {
+      await tx.update(virtualCards).set({ status: 'USED' })
+        .where(inArray(virtualCards.clearanceId, rows.map((row) => row.id)));
+    }
+    return rows.length;
+  });
 
   const declined = await db.update(cardTransactions).set({ state: 'DECLINED', reasons: ['INTERRUPTED'] })
     .where(and(eq(cardTransactions.state, 'PENDING'), lt(cardTransactions.createdAt, stale)))

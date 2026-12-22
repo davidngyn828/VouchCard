@@ -1,5 +1,5 @@
 import { chartLines } from '../lib/chart';
-import { took } from '../lib/words';
+import { reason, took } from '../lib/words';
 import { mandateSchema, SUGGESTED_BLOCKED_MCCS } from '@vouchcard/mandate-dsl/schema';
 import { describe, expect, test } from 'vitest';
 import { buildMandate, emptyForm, formFrom, type FormValues } from '../lib/mandate-form';
@@ -114,4 +114,9 @@ describe('the credit chart', () => {
     const zero = chartLines([point('0', '0', '0', '0'), point('0', '0', '0', '0')], 100, 10);
     expect(zero.map((line) => line.path).join()).not.toContain('NaN');
   });
+});
+
+test('an interrupted purchase is described in words', () => {
+  expect(reason('INTERRUPTED')).toBe('interrupted before it finished');
+  expect(reason('OVER_PER_TX')).toBe('OVER_PER_TX');
 });

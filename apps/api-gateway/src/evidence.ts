@@ -102,11 +102,11 @@ async function checkDecision(
   };
 }
 
-function approvalOf(status: string, signed: boolean, expired: boolean): Approval {
+function approvalOf(status: string, signed: boolean, expired: boolean, reasons: string[]): Approval {
   if (signed) return status === 'REJECTED' ? 'REJECTED' : 'APPROVED';
   if (status === 'PENDING_APPROVAL') return expired ? 'EXPIRED_UNANSWERED' : 'WAITING';
   if (status === 'EXPIRED') return 'EXPIRED_UNANSWERED';
-  if (status === 'PROCESSING') return 'UNDECIDED';
+  if (status === 'PROCESSING' || reasons.includes('INTERRUPTED')) return 'UNDECIDED';
   return status === 'DENIED' ? 'DENIED_BY_RULES' : 'NOT_NEEDED';
 }
 
@@ -210,7 +210,7 @@ export async function evidence(deps: GatewayDeps, session: Session, id: string):
   const body = clearance.request as Record<string, unknown>;
   const hash = hashRequest(body);
   const stored = clearance.decisionSignature;
-  const approval = approvalOf(clearance.status, stored !== null, Boolean(clearance.expiresAt && clearance.expiresAt <= clock(deps)));
+  const approval = approvalOf(clearance.status, stored !== null, Boolean(clearance.expiresAt && clearance.expiresAt <= clock(deps)), clearance.reasons);
   const checked = stored === null ? null : await checkDecision(deps, stored, {
     clearanceId: id, requestHash: hash, maxMicros: clearance.maxMicros.toString(),
     decision: approval === 'REJECTED' ? 'REJECT' : 'APPROVE',

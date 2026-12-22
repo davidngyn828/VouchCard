@@ -192,6 +192,12 @@ describe('evidence', () => {
     expect((await evidence(w, id)).decision.approval).toBe('UNDECIDED');
   });
 
+  test('an interrupted request says no decision was reached, not that the rules denied it', async () => {
+    const { w, id } = await purchase();
+    await admin.db.update(intentClearances).set({ status: 'DENIED', reasons: ['INTERRUPTED'] }).where(eq(intentClearances.id, id));
+    expect((await evidence(w, id)).decision.approval).toBe('UNDECIDED');
+  });
+
   test('anyone else, and anything else, is 404', async () => {
     const { w, id } = await purchase(40);
     const colleague = await session(app, { orgId: w.orgId, principalId: await principal(w.orgId) });

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Card } from '../../components/ui';
 import { useActivity } from '../../components/use-activity';
 import { printable } from '../../lib/text';
-import { KIND, money, took, when, type ActivityItem } from '../../lib/words';
+import { KIND, money, reason, took, when, type ActivityItem } from '../../lib/words';
 
 function Row({ item }: { item: ActivityItem }) {
   return (
@@ -14,7 +14,7 @@ function Row({ item }: { item: ActivityItem }) {
       </div>
       <p className="text-sm">
         {KIND[item.kind] ?? item.kind}: <strong>{item.outcome}</strong>
-        {item.reasons.length > 0 && ` (${printable(item.reasons.join(', '))})`}
+        {item.reasons.length > 0 && ` (${printable(item.reasons.map(reason).join(', '))})`}
       </p>
       <p className="text-sm text-stone-500">
         {when(item.at)}

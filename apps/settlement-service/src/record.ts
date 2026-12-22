@@ -11,7 +11,7 @@ type Answer = Pick<Applied, 'outcome' | 'flags'>;
  * The event is written down before anything is posted, so one event ID can only ever carry one
  * content. A row with no outcome was interrupted and is applied again.
  */
-export async function recordEvent(deps: Deps, event: SettlementEvent): Promise<Answer> {
+export async function recordEvent(deps: Omit<Deps, 'secret'>, event: SettlementEvent): Promise<Answer> {
   const provider = deps.adapter.provider;
   const fingerprint = hashRequest(event.raw);
   await deps.db.insert(cardEvents).values({

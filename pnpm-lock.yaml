@@ -536,6 +536,81 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16))
 
+  packages/chaos:
+    devDependencies:
+      '@temporalio/client':
+        specifier: ^1.28.0
+        version: 1.28.0(long@5.3.2)(protobufjs@8.8.1)
+      '@temporalio/testing':
+        specifier: ^1.28.0
+        version: 1.28.0(esbuild@0.28.2)(long@5.3.2)(protobufjs@8.8.1)
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+      '@vouchcard/billing-service':
+        specifier: workspace:*
+        version: link:../../apps/billing-service
+      '@vouchcard/card-simulator':
+        specifier: workspace:*
+        version: link:../../apps/card-simulator
+      '@vouchcard/db':
+        specifier: workspace:*
+        version: link:../db
+      '@vouchcard/enclave-proxy':
+        specifier: workspace:*
+        version: link:../../apps/enclave-proxy
+      '@vouchcard/intent-gatekeeper':
+        specifier: workspace:*
+        version: link:../../apps/intent-gatekeeper
+      '@vouchcard/jit-auth-engine':
+        specifier: workspace:*
+        version: link:../../apps/jit-auth-engine
+      '@vouchcard/ledger-service':
+        specifier: workspace:*
+        version: link:../../apps/ledger-service
+      '@vouchcard/mandate-dsl':
+        specifier: workspace:*
+        version: link:../mandate-dsl
+      '@vouchcard/payment-service':
+        specifier: workspace:*
+        version: link:../../apps/payment-service
+      '@vouchcard/rail-adapters':
+        specifier: workspace:*
+        version: link:../rail-adapters
+      '@vouchcard/settlement-service':
+        specifier: workspace:*
+        version: link:../../apps/settlement-service
+      '@vouchcard/statements':
+        specifier: workspace:*
+        version: link:../statements
+      '@vouchcard/unlock-store':
+        specifier: workspace:*
+        version: link:../unlock-store
+      '@vouchcard/workflows':
+        specifier: workspace:*
+        version: link:../../temporal/workflows
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      fastify:
+        specifier: ^5.12.10
+        version: 5.12.10
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      playwright:
+        specifier: 1.66.1
+        version: 1.66.1
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
+      viem:
+        specifier: 2.58.14
+        version: 2.58.14(typescript@7.1.2)(zod@4.6.7)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16))
+
   packages/db:
     dependencies:
       drizzle-orm:
@@ -666,6 +741,9 @@ importers:
       '@temporalio/workflow':
         specifier: ^1.28.0
         version: 1.28.0(long@5.3.2)(protobufjs@8.8.1)
+      '@vouchcard/billing-service':
+        specifier: workspace:*
+        version: link:../../apps/billing-service
       '@vouchcard/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -675,6 +753,9 @@ importers:
       '@vouchcard/rail-adapters':
         specifier: workspace:*
         version: link:../../packages/rail-adapters
+      '@vouchcard/settlement-service':
+        specifier: workspace:*
+        version: link:../../apps/settlement-service
       '@vouchcard/statements':
         specifier: workspace:*
         version: link:../../packages/statements
@@ -4422,6 +4503,36 @@ snapshots:
       - uglify-js
       - webpack-cli
 
+  '@temporalio/testing@1.28.0(esbuild@0.28.2)(long@5.3.2)(protobufjs@8.8.1)':
+    dependencies:
+      '@temporalio/activity': 1.28.0(long@5.3.2)(protobufjs@8.8.1)
+      '@temporalio/client': 1.28.0(long@5.3.2)(protobufjs@8.8.1)
+      '@temporalio/common': 1.28.0(long@5.3.2)(protobufjs@8.8.1)
+      '@temporalio/core-bridge': 1.28.0(long@5.3.2)(protobufjs@8.8.1)
+      '@temporalio/proto': 1.28.0
+      '@temporalio/worker': 1.28.0(esbuild@0.28.2)(long@5.3.2)(protobufjs@8.8.1)
+      '@temporalio/workflow': 1.28.0(long@5.3.2)(protobufjs@8.8.1)
+      long: 5.3.2
+      protobufjs: 8.8.1
+    transitivePeerDependencies:
+      - '@minify-html/node'
+      - '@napi-rs/image'
+      - '@swc/css'
+      - '@swc/helpers'
+      - '@swc/html'
+      - clean-css
+      - cssnano
+      - csso
+      - esbuild
+      - html-minifier-terser
+      - imagemin
+      - lightningcss
+      - postcss
+      - sharp
+      - svgo
+      - uglify-js
+      - webpack-cli
+
   '@temporalio/worker@1.28.0(@swc/helpers@0.5.24)(esbuild@0.28.2)(long@5.3.2)(protobufjs@8.8.1)':
     dependencies:
       '@grpc/grpc-js': 1.14.7
@@ -4445,6 +4556,48 @@ snapshots:
       swc-loader: 0.2.7(@swc/core@1.16.32(@swc/helpers@0.5.24))(webpack@5.114.1(@swc/core@1.16.32(@swc/helpers@0.5.24))(esbuild@0.28.2))
       unionfs: 4.6.0
       webpack: 5.114.1(@swc/core@1.16.32(@swc/helpers@0.5.24))(esbuild@0.28.2)
+    transitivePeerDependencies:
+      - '@minify-html/node'
+      - '@napi-rs/image'
+      - '@swc/css'
+      - '@swc/helpers'
+      - '@swc/html'
+      - clean-css
+      - cssnano
+      - csso
+      - esbuild
+      - html-minifier-terser
+      - imagemin
+      - lightningcss
+      - postcss
+      - sharp
+      - svgo
+      - uglify-js
+      - webpack-cli
+
+  '@temporalio/worker@1.28.0(esbuild@0.28.2)(long@5.3.2)(protobufjs@8.8.1)':
+    dependencies:
+      '@grpc/grpc-js': 1.14.7
+      '@swc/core': 1.16.32(@swc/helpers@0.5.24)
+      '@temporalio/activity': 1.28.0(long@5.3.2)(protobufjs@8.8.1)
+      '@temporalio/client': 1.28.0(long@5.3.2)(protobufjs@8.8.1)
+      '@temporalio/common': 1.28.0(long@5.3.2)(protobufjs@8.8.1)
+      '@temporalio/core-bridge': 1.28.0(long@5.3.2)(protobufjs@8.8.1)
+      '@temporalio/nexus': 1.28.0(long@5.3.2)(protobufjs@8.8.1)
+      '@temporalio/proto': 1.28.0
+      '@temporalio/workflow': 1.28.0(long@5.3.2)(protobufjs@8.8.1)
+      heap-js: 2.7.3
+      long: 5.3.2
+      memfs: 4.80.1
+      nexus-rpc: 0.0.3
+      protobufjs: 8.8.1
+      rxjs: 7.8.2
+      source-map: 0.7.6
+      source-map-loader: 5.0.0(webpack@5.114.1(@swc/core@1.16.32)(esbuild@0.28.2))
+      supports-color: 8.1.1
+      swc-loader: 0.2.7(@swc/core@1.16.32)(webpack@5.114.1(@swc/core@1.16.32)(esbuild@0.28.2))
+      unionfs: 4.6.0
+      webpack: 5.114.1(@swc/core@1.16.32)(esbuild@0.28.2)
     transitivePeerDependencies:
       - '@minify-html/node'
       - '@napi-rs/image'
@@ -5112,6 +5265,16 @@ snapshots:
       '@swc/core': 1.16.32(@swc/helpers@0.5.24)
       esbuild: 0.28.2
 
+  minimizer-webpack-plugin@5.16.2(@swc/core@1.16.32)(esbuild@0.28.2)(webpack@5.114.1(@swc/core@1.16.32)(esbuild@0.28.2)):
+    dependencies:
+      jest-worker: 27.5.1
+      schema-utils: 4.8.7(webpack@5.114.1(@swc/core@1.16.32)(esbuild@0.28.2))
+      terser: 5.51.4
+      webpack: 5.114.1(@swc/core@1.16.32)(esbuild@0.28.2)
+    optionalDependencies:
+      '@swc/core': 1.16.32(@swc/helpers@0.5.24)
+      esbuild: 0.28.2
+
   ms@2.1.3: {}
 
   ms@3.0.0-canary.202508261828: {}
@@ -5354,6 +5517,15 @@ snapshots:
     optionalDependencies:
       webpack: 5.114.1(@swc/core@1.16.32(@swc/helpers@0.5.24))(esbuild@0.28.2)
 
+  schema-utils@4.8.7(webpack@5.114.1(@swc/core@1.16.32)(esbuild@0.28.2)):
+    dependencies:
+      '@types/json-schema': 7.0.15
+      ajv: 8.20.0
+      ajv-formats: 3.0.1(ajv@8.20.0)
+      ajv-keywords: 5.1.0(ajv@8.20.0)
+    optionalDependencies:
+      webpack: 5.114.1(@swc/core@1.16.32)(esbuild@0.28.2)
+
   secure-json-parse@4.1.1: {}
 
   semver@7.8.6: {}
@@ -5412,6 +5584,12 @@ snapshots:
       source-map-js: 1.3.0
       webpack: 5.114.1(@swc/core@1.16.32(@swc/helpers@0.5.24))(esbuild@0.28.2)
 
+  source-map-loader@5.0.0(webpack@5.114.1(@swc/core@1.16.32)(esbuild@0.28.2)):
+    dependencies:
+      iconv-lite: 0.6.3
+      source-map-js: 1.3.0
+      webpack: 5.114.1(@swc/core@1.16.32)(esbuild@0.28.2)
+
   source-map-support@0.5.21:
     dependencies:
       buffer-from: 1.1.2
@@ -5456,6 +5634,12 @@ snapshots:
       '@swc/core': 1.16.32(@swc/helpers@0.5.24)
       '@swc/counter': 0.1.3
       webpack: 5.114.1(@swc/core@1.16.32(@swc/helpers@0.5.24))(esbuild@0.28.2)
+
+  swc-loader@0.2.7(@swc/core@1.16.32)(webpack@5.114.1(@swc/core@1.16.32)(esbuild@0.28.2)):
+    dependencies:
+      '@swc/core': 1.16.32(@swc/helpers@0.5.24)
+      '@swc/counter': 0.1.3
+      webpack: 5.114.1(@swc/core@1.16.32)(esbuild@0.28.2)
 
   tailwindcss@4.3.5: {}
 
@@ -5625,6 +5809,42 @@ snapshots:
       mime-db: 1.54.0
       minimizer-webpack-plugin: 5.16.2(@swc/core@1.16.32(@swc/helpers@0.5.24))(esbuild@0.28.2)(webpack@5.114.1(@swc/core@1.16.32(@swc/helpers@0.5.24))(esbuild@0.28.2))
       schema-utils: 4.8.7(webpack@5.114.1(@swc/core@1.16.32(@swc/helpers@0.5.24))(esbuild@0.28.2))
+      tapable: 2.3.6
+      watchpack: 2.8.1
+      webpack-sources: 3.8.1
+    transitivePeerDependencies:
+      - '@minify-html/node'
+      - '@napi-rs/image'
+      - '@swc/core'
+      - '@swc/css'
+      - '@swc/html'
+      - clean-css
+      - cssnano
+      - csso
+      - esbuild
+      - html-minifier-terser
+      - imagemin
+      - lightningcss
+      - postcss
+      - sharp
+      - svgo
+      - uglify-js
+
+  webpack@5.114.1(@swc/core@1.16.32)(esbuild@0.28.2):
+    dependencies:
+      '@types/estree': 1.0.11
+      '@types/json-schema': 7.0.15
+      '@webassemblyjs/ast': 1.14.1
+      '@webassemblyjs/wasm-edit': 1.14.1
+      '@webassemblyjs/wasm-parser': 1.14.1
+      browserslist: 4.30.0
+      chrome-trace-event: 1.0.4
+      enhanced-resolve: 5.27.3
+      events: 3.3.0
+      graceful-fs: 4.2.12
+      mime-db: 1.54.0
+      minimizer-webpack-plugin: 5.16.2(@swc/core@1.16.32)(esbuild@0.28.2)(webpack@5.114.1(@swc/core@1.16.32)(esbuild@0.28.2))
+      schema-utils: 4.8.7(webpack@5.114.1(@swc/core@1.16.32)(esbuild@0.28.2))
       tapable: 2.3.6
       watchpack: 2.8.1
       webpack-sources: 3.8.1

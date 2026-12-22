@@ -1,0 +1,2 @@
+CREATE INDEX "card_events_unposted" ON "card_events" USING btree ("created_at") WHERE "card_events"."outcome" is null;--> statement-breakpoint
+CREATE INDEX "clearances_processing" ON "intent_clearances" USING btree ("created_at") WHERE "intent_clearances"."status" = 'PROCESSING';

@@ -2,6 +2,10 @@
   "name": "@vouchcard/workflows",
   "private": true,
   "type": "module",
+  "exports": {
+    "./sweep": "./src/sweep.ts",
+    "./payments": "./src/payments.ts"
+  },
   "scripts": {
     "start": "tsx src/worker.ts",
     "test": "vitest run",
@@ -12,9 +16,11 @@
     "@temporalio/client": "^1.28.0",
     "@temporalio/worker": "^1.28.0",
     "@temporalio/workflow": "^1.28.0",
+    "@vouchcard/billing-service": "workspace:*",
     "@vouchcard/db": "workspace:*",
     "@vouchcard/ledger-service": "workspace:*",
     "@vouchcard/rail-adapters": "workspace:*",
+    "@vouchcard/settlement-service": "workspace:*",
     "@vouchcard/statements": "workspace:*",
     "@vouchcard/unlock-store": "workspace:*",
     "drizzle-orm": "^0.45.4",

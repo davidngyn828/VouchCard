@@ -20,8 +20,22 @@ type Entry = {
   paymentRequired?: string;
   amount?: string;
   signature?: string;
+  /** The payment service has billed it, which is final. */
+  charged?: boolean;
   result?: Result;
 };
+
+const GIVEN_UP: Result = {
+  status: 'failed', mayBeCharged: false,
+  message: 'this payment was given up and nothing was charged; to try again, use a new purchaseId',
+};
+
+/** An answer that left open whether money was taken. */
+const unsure = (result: Result): result is Extract<Result, { status: 'failed' }> =>
+  result.status === 'failed' && result.mayBeCharged;
+
+const CHARGED = 'you were charged for this: ';
+const charged = (message: string) => (message.startsWith(CHARGED) ? message : `${CHARGED}${message}`);
 
 const content = ({ status, contentType, body }: Response): Content => ({ httpStatus: status, contentType, untrustedContent: body });
 const succeeded = ({ status }: Response) => status >= 200 && status < 300;
@@ -35,6 +49,19 @@ function echoes(response: Response, header: string): boolean {
 
 export function payer(service: Vouchcard, config: Config): (input: PayInput) => Promise<Result> {
   const purchases = new Map<string, Entry>();
+
+  /** Ask the payment service again. Asking changes nothing: it has this purchase already. */
+  async function since({ purchaseId, mandateId }: PayInput, entry: Entry): Promise<string | undefined> {
+    try {
+      const { state } = await service.call('payment', 'POST', '/v1/payments', {
+        idempotencyKey: `mcp:${purchaseId}`, mandateId, paymentRequired: entry.paymentRequired,
+      });
+      return state;
+    } catch {
+      // No news: what was said before stands.
+      return undefined;
+    }
+  }
 
   async function run(input: PayInput, entry: Entry): Promise<Result> {
     const { purchaseId, mandateId, url, method, body } = input;
@@ -51,6 +78,16 @@ export function payer(service: Vouchcard, config: Config): (input: PayInput) => 
       purchases.delete(purchaseId);
       return value;
     };
+
+    // Before saying again that money may have been taken, find out whether it was.
+    if (entry.signature && !entry.charged) {
+      const state = await since(input, entry);
+      if (state === 'FREED') return (entry.result = GIVEN_UP);
+      if (state === 'PAID') entry.charged = true;
+    }
+    if (entry.result && unsure(entry.result)) {
+      return entry.charged ? (entry.result = { ...entry.result, message: charged(entry.result.message) }) : entry.result;
+    }
 
     if (!entry.signature) {
       if (!entry.paymentRequired) {
@@ -87,10 +124,7 @@ export function payer(service: Vouchcard, config: Config): (input: PayInput) => 
       }
       // Given up by the service and its money released, so this identifier can never pay.
       if (payment.state === 'FREED') {
-        return (entry.result = {
-          status: 'failed', mayBeCharged: false,
-          message: 'this payment was given up and nothing was charged; to try again, use a new purchaseId',
-        });
+        return (entry.result = GIVEN_UP);
       }
       if (!payment.paymentSignature) {
         const reasons = payment.reasons.length > 0 ? payment.reasons : [`PAYMENT_${payment.state}`];
@@ -99,7 +133,9 @@ export function payer(service: Vouchcard, config: Config): (input: PayInput) => 
       entry.signature = payment.paymentSignature;
     }
 
-    const failed = (message: string): Result => ({ status: 'failed', mayBeCharged: true, message });
+    const failed = (message: string): Result => ({
+      status: 'failed', mayBeCharged: true, message: entry.charged ? charged(message) : message,
+    });
     let paid: Response;
     try {
       paid = await request(entry.signature);
@@ -125,7 +161,8 @@ export function payer(service: Vouchcard, config: Config): (input: PayInput) => 
     if (entry.fingerprint !== fingerprint) {
       return Promise.reject(new ServiceError('this purchaseId was already used for a different request', false));
     }
-    if (entry.result) return Promise.resolve(entry.result);
+    // A settled answer is given as it is. An unsure one is looked into again.
+    if (entry.result && !unsure(entry.result)) return Promise.resolve(entry.result);
     // Claimed before the first await, so that the same purchase is never under way twice.
     purchases.set(input.purchaseId, entry);
     entry.running ??= run(input, entry).finally(() => {
