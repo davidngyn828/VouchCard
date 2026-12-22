@@ -9,7 +9,8 @@ const env = (name: string) => {
   return value;
 };
 
-const { db } = createDb(env('GATEWAY_DATABASE_URL'));
+// A time limit, so that reading for the console can never sit on the database the card path uses.
+const { db } = createDb(env('GATEWAY_DATABASE_URL'), 10, { statement_timeout: 5000 });
 const redis = createRedis(env('REDIS_URL'));
 await redis.connect();
 

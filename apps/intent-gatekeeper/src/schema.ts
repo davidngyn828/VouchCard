@@ -11,8 +11,13 @@ const amount = z.string().refine((s) => {
   }
 }, 'must be a whole number of micro-dollars');
 
-/** Free text is stored and shown to people, so it must never carry a card number. */
-const text = (max: number) => z.string().min(1).max(max).refine((s) => !containsCardNumber(s), 'looks like a card number');
+const CARD_TOKEN = /tok_[0-9a-f]{64}/i;
+const noToken = (s: string) => !CARD_TOKEN.test(s);
+
+/** Free text is stored and shown to people, so it must never carry a card number or a card token. */
+const text = (max: number) => z.string().min(1).max(max)
+  .refine((s) => !containsCardNumber(s), 'looks like a card number')
+  .refine(noToken, 'looks like a card token');
 
 const line = z.strictObject({
   description: text(500),
@@ -37,8 +42,10 @@ export const clearRequestSchema = z
     shipping: amount,
     total: amount,
     currency: z.literal('USD'),
-    invoiceHash: z.string().regex(/^[A-Za-z0-9+/=_:-]{1,128}$/).refine((s) => !containsCardNumber(s), 'looks like a card number').optional(),
+    invoiceHash: z.string().regex(/^[A-Za-z0-9+/=_:-]{1,128}$/).refine((s) => !containsCardNumber(s), 'looks like a card number').refine(noToken, 'looks like a card token').optional(),
     traceId: text(200),
+    /** The agent's own words to its principal. Never shown to the verifier. */
+    reason: text(500),
   })
   .superRefine((r, ctx) => {
     // Field checks may have failed already; only add up amounts that parse.

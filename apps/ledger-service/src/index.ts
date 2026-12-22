@@ -11,6 +11,7 @@ import { findOperation } from './operations';
 import type { Ctx } from './types';
 
 export * from './errors';
+export { effect } from './core';
 export type { AgentMandates } from './mandate-reads';
 export type { SpendOp } from './spending';
 export type { Balances, Micros, OpBase, OpResult } from './types';

@@ -114,6 +114,7 @@ function tools(service: Vouchcard, pay: ReturnType<typeof payer>): McpServer {
         total: dollars.describe('Lines, tax and shipping added up'),
         traceId: z.string().describe('Identifies your reasoning about this purchase'),
         invoiceHash: z.string().optional(),
+        reason: z.string().min(1).max(500).describe('Why you are buying this, in your own words. Your principal reads it.'),
       }),
     },
     ({ purchaseId: id, tax, shipping, total, lines, ...rest }) => answer(async () => {

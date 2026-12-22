@@ -32,6 +32,9 @@ importers:
       '@vouchcard/request-auth':
         specifier: workspace:*
         version: link:../../packages/request-auth
+      '@vouchcard/statements':
+        specifier: workspace:*
+        version: link:../../packages/statements
       '@vouchcard/unlock-store':
         specifier: workspace:*
         version: link:../../packages/unlock-store
@@ -54,6 +57,15 @@ importers:
       '@vouchcard/intent-gatekeeper':
         specifier: workspace:*
         version: link:../intent-gatekeeper
+      '@vouchcard/jit-auth-engine':
+        specifier: workspace:*
+        version: link:../jit-auth-engine
+      '@vouchcard/rail-adapters':
+        specifier: workspace:*
+        version: link:../../packages/rail-adapters
+      '@vouchcard/settlement-service':
+        specifier: workspace:*
+        version: link:../settlement-service
       pg:
         specifier: ^8.23.1
         version: 8.23.1
@@ -499,9 +511,15 @@ importers:
       '@vouchcard/intent-gatekeeper':
         specifier: workspace:*
         version: link:../intent-gatekeeper
+      '@vouchcard/jit-auth-engine':
+        specifier: workspace:*
+        version: link:../jit-auth-engine
       '@vouchcard/ledger-service':
         specifier: workspace:*
         version: link:../ledger-service
+      '@vouchcard/rail-adapters':
+        specifier: workspace:*
+        version: link:../../packages/rail-adapters
       '@vouchcard/unlock-store':
         specifier: workspace:*
         version: link:../../packages/unlock-store

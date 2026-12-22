@@ -69,7 +69,7 @@ describe('the checkout tools', () => {
     const w = await world({ config: { proxyUrl } });
     const { data } = await w.tool('request_payment_clearance', {
       purchaseId: randomUUID(), mandateId: w.mandateId, merchant: { name: 'Acme Supplies', url: shop }, mcc: '5734',
-      lines: [{ description: 'Cable', quantity: 1, unitPrice: '20' }], tax: '0', shipping: '0', total: '20', traceId: 't',
+      lines: [{ description: 'Cable', quantity: 1, unitPrice: '20' }], tax: '0', shipping: '0', total: '20', traceId: 't', reason: 'Needed for the office',
     });
     const paid = await w.tool('execute_tokenized_checkout', {
       clearanceId: data.clearanceId, checkoutUrl: `${shop}/token-checkout?total=20.00`,

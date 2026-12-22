@@ -1,3 +1,5 @@
+import { chartLines } from '../lib/chart';
+import { took } from '../lib/words';
 import { mandateSchema, SUGGESTED_BLOCKED_MCCS } from '@vouchcard/mandate-dsl/schema';
 import { describe, expect, test } from 'vitest';
 import { buildMandate, emptyForm, formFrom, type FormValues } from '../lib/mandate-form';
@@ -88,4 +90,28 @@ test('a row that leaves the list keeps its place, and new ones go last', () => {
   const first = keepPlaces([], [row('a'), row('b')]);
   const next = keepPlaces(first, [row('b'), row('c')]);
   expect(next.map((r) => [r.item.clearanceId, r.gone])).toEqual([['a', true], ['b', false], ['c', false]]);
+});
+
+test('how long a decision took, in words', () => {
+  expect([took(null), took(840), took(1234)]).toEqual(['', '840 ms', '1.2 s']);
+});
+
+describe('the credit chart', () => {
+  const point = (available: string, held = '0', receivable = '0', limit = '100000000') =>
+    ({ date: '2026-12-22', limit, available, held, receivable });
+
+  test('three lines on one scale from zero to the limit', () => {
+    const lines = chartLines([point('100000000'), point('50000000', '0', '50000000')], 100, 10);
+    expect(lines).toEqual([
+      { key: 'available', path: 'M0 0L100 5' },
+      { key: 'held', path: 'M0 10L100 10' },
+      { key: 'receivable', path: 'M0 10L100 5' },
+    ]);
+  });
+
+  test('nothing to draw, and a limit of zero', () => {
+    expect(chartLines([], 100, 10)).toEqual([]);
+    const zero = chartLines([point('0', '0', '0', '0'), point('0', '0', '0', '0')], 100, 10);
+    expect(zero.map((line) => line.path).join()).not.toContain('NaN');
+  });
 });

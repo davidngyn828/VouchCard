@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { hashRequest } from '@vouchcard/mandate-dsl';
 import { cardTransactions, intentClearances, virtualCards } from '@vouchcard/db';
 import { eq } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
@@ -138,5 +139,50 @@ describe('authentication', () => {
     } else res = await call(w.app, 'POST', '/v1/intents/clear', body, { ...w.agent, orgId: other.orgId });
     expect(res.statusCode).toBe(401);
     expect(await rows(w.orgId)).toHaveLength(0);
+  });
+});
+
+describe("the agent's reason", () => {
+  const token = `tok_${'a'.repeat(64)}`;
+
+  test.each([undefined, '', 'x'.repeat(501)])('a request without a usable reason is refused (%#)', async (reason) => {
+    const w = await world();
+    expect((await w.clear(w.request(400, { reason }))).statusCode).toBe(400);
+    expect(await rows(w.orgId)).toHaveLength(0);
+  });
+
+  test.each<[string, object]>([
+    ['the reason', { reason: `pay ${token}` }],
+    ['the trace id', { traceId: token }],
+    ['a line', { lines: [{ description: token, quantity: 1, unitPrice: usd(400) }] }],
+    ['the merchant url', { merchant: { name: 'Acme Supplies', url: `https://acme.example/${token}` } }],
+    ['the invoice hash', { invoiceHash: token }],
+  ])('a card token in %s is refused', async (_name, overrides) => {
+    const w = await world();
+    const res = await w.clear(w.request(400, overrides));
+    expect(res.statusCode).toBe(400);
+    expect(res.body).not.toContain(token);
+    expect(await rows(w.orgId)).toHaveLength(0);
+  });
+
+  test('a retry that only rewords the reason is the same request', async () => {
+    const w = await world();
+    const body = w.request();
+    const first = (await w.clear(body)).json();
+    const again = await w.clear({ ...body, reason: 'Put differently' });
+    expect(again.statusCode).toBe(200);
+    expect(again.json().clearanceId).toBe(first.clearanceId);
+    expect((await rows(w.orgId))[0]!.request).toMatchObject({ reason: body.reason });
+    expect((await w.clear({ ...w.request(300), idempotencyKey: body.idempotencyKey })).statusCode).toBe(422);
+  });
+
+  test('the verifier is not told the reason, and the stored hash covers it', async () => {
+    const w = await world();
+    await w.clear(w.request(400, { reason: 'MARKER-only-for-people' }));
+    expect(w.verifier.calls).toBe(1);
+    expect(JSON.stringify(w.verifier.seen)).not.toContain('MARKER');
+    const [row] = await rows(w.orgId);
+    expect(row!.requestHash).toBe(hashRequest(row!.request as object));
+    expect(row!.request).toMatchObject({ reason: 'MARKER-only-for-people' });
   });
 });

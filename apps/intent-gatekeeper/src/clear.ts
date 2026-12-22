@@ -12,7 +12,10 @@ import { view, type ClearanceRow, type ClearanceView } from './view';
 const PENDING_TTL_MS = 600_000;
 type Agent = Extract<Actor, { kind: 'agent' }>;
 
+const withoutReason = ({ reason: _, ...rest }: ClearRequest): string => hashRequest(rest);
+
 export async function clear(deps: Deps, agent: Agent, request: ClearRequest): Promise<ClearanceView> {
+  const started = performance.now();
   const requestHash = hashRequest(request);
   const total = parseMicros(request.total);
   const merchant = normalizeMerchant(request.merchant.name);
@@ -40,13 +43,19 @@ export async function clear(deps: Deps, agent: Agent, request: ClearRequest): Pr
       eq(intentClearances.agentId, agent.agentId),
       eq(intentClearances.idempotencyKey, request.idempotencyKey),
     ));
-    if (existing!.requestHash !== requestHash) throw new HttpError(422, 'idempotency key reused for a different request');
+    // Agents reword: a retry differing only in its reason is the same request, and the first reason stands.
+    if (withoutReason(existing!.request as ClearRequest) !== withoutReason(request)) throw new HttpError(422, 'idempotency key reused for a different request');
     if (existing!.status === 'PROCESSING') throw new HttpError(409, 'still being processed');
     return view(deps, existing!, true);
   }
 
   try {
-    return await view(deps, await decideNew(deps, agent, created, request), true);
+    const answer = await view(deps, await decideNew(deps, agent, created, request), true);
+    const ms = Math.round(performance.now() - started);
+    deps.timings?.(async () => ({
+      orgId: agent.orgId, kind: 'CLEARANCE', ref: created.id, clearanceId: created.id, outcome: 'ANSWERED', ms,
+    }));
+    return answer;
   } catch (error) {
     await setStatus(deps, created.id, { status: 'DENIED', reasons: ['INTERNAL_ERROR'] }).catch(() => {});
     throw error;

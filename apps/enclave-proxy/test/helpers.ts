@@ -155,7 +155,7 @@ export async function world(options: Options = {}) {
     const view = await signed(gateUrl, '/v1/intents/clear', {
       idempotencyKey: randomUUID(), mandateId, merchant: { name: 'Acme Supplies', url: merchantUrl }, mcc: '5734',
       lines: [{ description: 'Cable', quantity: 1, unitPrice: usd(dollars) }], tax: '0', shipping: '0', total: usd(dollars),
-      currency: 'USD', traceId: 't',
+      currency: 'USD', traceId: 't', reason: 'Needed for the office',
     });
     return view.clearanceId as string;
   }

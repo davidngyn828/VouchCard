@@ -1,10 +1,13 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { buildGateway, issueCode } from '@vouchcard/api-gateway';
 import { createDb, intentClearances } from '@vouchcard/db';
 import { TEST_APP_URL, TEST_GATEWAY_URL, TEST_REDIS_URL } from '@vouchcard/db/testing';
 import { buildApp as buildGatekeeper } from '@vouchcard/intent-gatekeeper';
+import { buildApp as buildWebhook } from '@vouchcard/jit-auth-engine/app';
+import { signWebhook } from '@vouchcard/rail-adapters';
 import { createLedger } from '@vouchcard/ledger-service';
 import { generateKeyPair, signRequest } from '@vouchcard/mandate-dsl';
 import { createRedis, unlockStore } from '@vouchcard/unlock-store';
@@ -90,7 +93,7 @@ async function ask(mandateId: string, description = 'Stapler') {
   const body = JSON.stringify({
     idempotencyKey: randomUUID(), mandateId, merchant: { name: 'Acme Supplies', url: 'https://acme.example' }, mcc: '5734',
     lines: [{ description, quantity: 1, unitPrice: '60000000' }], tax: '0', shipping: '0', total: '60000000',
-    currency: 'USD', traceId: 't',
+    currency: 'USD', traceId: 't', reason: 'Needed for the office',
   });
   const timestamp = new Date().toISOString();
   const signature = signRequest({ orgId, actorId: did, method: 'POST', path, timestamp, body }, agentKeys.privateKeyPem);
@@ -250,4 +253,75 @@ test('removing a passkey warns about the mandates it signed', async () => {
   await see('Pens');
   await press('Remove passkey');
   await see('the last passkey cannot be removed');
+});
+
+/** A purchase small enough to be approved by the rules, sent while the page is left as it is. */
+async function buy(merchant: string) {
+  const path = '/v1/intents/clear';
+  const body = JSON.stringify({
+    idempotencyKey: randomUUID(), mandateId: await liveMandate(), merchant: { name: merchant, url: 'https://shop.example' },
+    mcc: '5734', lines: [{ description: 'Refill', quantity: 1, unitPrice: '2000000' }], tax: '0', shipping: '0',
+    total: '2000000', currency: 'USD', traceId: 'trace-9', reason: 'The stapler is empty',
+  });
+  const timestamp = new Date().toISOString();
+  const signature = signRequest({ orgId, actorId: did, method: 'POST', path, timestamp, body }, agentKeys.privateKeyPem);
+  const response = await fetch(`${gatekeeperUrl}${path}`, {
+    method: 'POST', body,
+    headers: { 'content-type': 'application/json', 'x-org-id': orgId, 'x-agent-did': did, 'x-timestamp': timestamp, 'x-signature': signature },
+  });
+  const answer = (await response.json()) as { clearanceId: string; status: string; cardToken: string };
+  expect(answer.status).toBe('APPROVED');
+  return answer;
+}
+
+test('activity updates without a reload, and stays live through a quiet spell', async () => {
+  await page.getByRole('link', { name: 'Activity' }).click();
+  await page.evaluate(() => { (window as unknown as { kept: boolean }).kept = true; });
+  await buy('Paper Palace');
+  await see('Paper Palace');
+  // Longer than the 30 seconds after which the console's forwarding drops a silent connection.
+  await page.waitForTimeout(35_000);
+  expect(await page.getByText('Not live').count()).toBe(0);
+  await buy('Toner Town');
+  await page.getByText('Toner Town').first().waitFor({ timeout: 10_000 });
+  expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+}, 90_000);
+
+test('an evidence page opens and downloads', async () => {
+  const { clearanceId } = await buy('Ink Island');
+  await page.getByRole('link', { name: /Ink Island/ }).click();
+  await see('The agent says');
+  await see('The stapler is empty');
+  await see('Signature verifies');
+  await see('Not signed by a person');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download' }).click()]);
+  const file = JSON.parse(await readFile(await download.path(), 'utf8')) as { clearanceId: string };
+  expect(file.clearanceId).toBe(clearanceId);
+});
+
+test('the ledger shows the chart, both sides of an entry, and links to evidence', async () => {
+  const bought = await buy('Ledger Lane');
+  const webhook = buildWebhook({ db: services.db, ledger, store: unlockStore(redis), secret: 'test-webhook-secret' });
+  const payload = JSON.stringify({
+    type: 'authorization.request', transaction_id: `tx_${randomUUID()}`, card_token: bought.cardToken, amount_cents: 200,
+    currency: 'USD', merchant: { descriptor: 'LEDGER LANE', mcc: '5734' },
+  });
+  const at = new Date().toISOString();
+  const charged = await webhook.inject({
+    method: 'POST', url: '/webhooks/issuer/auth', payload,
+    headers: { 'content-type': 'application/json', 'x-timestamp': at, 'x-signature': signWebhook('test-webhook-secret', at, payload) },
+  });
+  expect(charged.json()).toMatchObject({ result: 'APPROVED' });
+
+  await page.getByRole('link', { name: 'Ledger' }).click();
+  await page.getByRole('img', { name: /Available, held and owed/ }).waitFor();
+  await see('RESERVE_HOLD');
+  await see('AVAILABLE_CREDIT');
+  await see('PENDING_AUTH_HOLDS');
+  await press('90 days');
+  await press('Show as table');
+  await page.getByRole('table', { name: 'Balances by day' }).waitFor();
+  expect(await page.getByRole('table', { name: 'Balances by day' }).getByRole('row').count()).toBe(91);
+  await page.getByRole('link', { name: 'Evidence' }).first().click();
+  await see('Signature verifies');
 });

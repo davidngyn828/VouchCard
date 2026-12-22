@@ -18,6 +18,7 @@ type Purchase = {
   tax: string;
   shipping: string;
   total: string;
+  reason?: string;
 };
 type Approval = {
   clearanceId: string;
@@ -119,6 +120,9 @@ export default function Approvals() {
           </ul>
           <p className="mt-2 text-sm text-stone-600">
             Agent {printable(item.agentName)}. Its objective: {printable(item.objective)}
+          </p>
+          <p className="break-words text-sm text-stone-600">
+            {item.request.reason ? `The agent says: ${printable(item.request.reason)}` : 'The agent gave no reason.'}
           </p>
           {item.verdict?.verdict && (
             <p className="text-sm text-stone-600">

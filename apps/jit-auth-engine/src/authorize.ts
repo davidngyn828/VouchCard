@@ -1,4 +1,4 @@
-import { authorizationRefusals, cardTransactions, virtualCards, type Db } from '@vouchcard/db';
+import { authorizationRefusals, cardTransactions, virtualCards, type Db, type Recorder } from '@vouchcard/db';
 import { HoldClosedError, type Ledger } from '@vouchcard/ledger-service';
 import { hashRequest } from '@vouchcard/mandate-dsl';
 import { simulatedIssuer, type Authorization } from '@vouchcard/rail-adapters';
@@ -7,7 +7,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 
 const PROVIDER = simulatedIssuer.provider;
 
-export type Deps = { db: Db; ledger: Ledger; store: UnlockStore; secret: string; now?: () => Date; deadlineMs?: number };
+export type Deps = { db: Db; ledger: Ledger; store: UnlockStore; secret: string; now?: () => Date; deadlineMs?: number; timings?: Recorder };
 export type Answer = { result: 'APPROVED' | 'DECLINED'; reasons: string[] };
 
 export const declined = (...reasons: string[]): Answer => ({ result: 'DECLINED', reasons });

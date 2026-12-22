@@ -5,6 +5,10 @@ import { z } from 'zod';
 import { forwardDecision } from './approvals';
 import { HttpError, type GatewayDeps } from './context';
 import { decisionSchema } from './decision';
+import { evidence } from './evidence';
+import { ledgerHistory, listLedger } from './ledger';
+import { scrub } from './scrub';
+import { MAX_STREAMS, snapshot, stream, type Streams } from './stream';
 import { createBody, createMandate, revokeMandate } from './mandates';
 import { listAgents, listApprovals, listMandates, overview } from './reads';
 import {
@@ -27,6 +31,12 @@ export function buildGateway(deps: GatewayDeps): FastifyInstance {
   // A page on another site can make the browser send a request, but not forge where it came from.
   app.addHook('onRequest', async (request) => {
     if (request.method !== 'GET' && request.headers.origin !== deps.origin) throw new HttpError(403, 'wrong origin');
+  });
+
+  app.addHook('onSend', async (_request, _reply, payload) => (typeof payload === 'string' ? scrub(payload) : payload));
+  const streams: Streams = new Map();
+  app.addHook('preClose', async () => {
+    for (const stop of streams.keys()) stop();
   });
 
   app.post('/v1/register/options', async (request) => registerOptions(deps, parse(codeBody, request.body)));
@@ -55,6 +65,29 @@ export function buildGateway(deps: GatewayDeps): FastifyInstance {
   const session = (request: Parameters<typeof requireSession>[1]) => requireSession(deps, request);
   app.get('/v1/overview', async (request) => overview(deps, await session(request)));
   app.get('/v1/agents', async (request) => listAgents(deps, await session(request)));
+  app.get<{ Querystring: { before?: string } }>('/v1/ledger', async (request) =>
+    listLedger(deps, await session(request), request.query.before));
+  const window = z.strictObject({ days: z.enum(['30', '90']).default('30') });
+  app.get('/v1/ledger/history', async (request) => {
+    const actor = await session(request);
+    return ledgerHistory(deps, actor, Number(parse(window, request.query).days));
+  });
+  app.get<{ Params: { id: string }; Querystring: { download?: string } }>('/v1/evidence/:id', async (request, reply) => {
+    const found = await evidence(deps, await session(request), request.params.id);
+    if (request.query.download) {
+      reply.header('content-disposition', `attachment; filename="vouchcard-evidence-${found.clearanceId}.json"`);
+    }
+    return found;
+  });
+  app.get('/v1/activity', async (request) => snapshot(deps, await session(request)));
+  app.get('/v1/activity/stream', async (request, reply) => {
+    const { credentialId } = await session(request);
+    if ([...streams.values()].filter((id) => id === credentialId).length >= MAX_STREAMS) {
+      throw new HttpError(429, 'too many open activity pages');
+    }
+    reply.hijack();
+    stream(deps, request, reply.raw, streams, credentialId);
+  });
   app.get('/v1/approvals', async (request) => listApprovals(deps, await session(request)));
   app.post<{ Params: { id: string } }>('/v1/approvals/:id', async (request, reply) => {
     await session(request);

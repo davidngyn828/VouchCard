@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { api } from '../lib/api';
 
-const PAGES = [['/', 'Approvals'], ['/mandates', 'Mandates'], ['/passkeys', 'Passkeys']] as const;
+const PAGES = [['/', 'Approvals'], ['/activity', 'Activity'], ['/ledger', 'Ledger'], ['/mandates', 'Mandates'], ['/passkeys', 'Passkeys']] as const;
 
 export function Nav() {
   const path = usePathname();
@@ -15,7 +15,7 @@ export function Nav() {
   };
   return (
     <header className="border-b border-stone-200 bg-white">
-      <nav className="mx-auto flex max-w-3xl items-center gap-6 px-4 py-3">
+      <nav className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
         <span className="font-semibold">VouchCard</span>
         {PAGES.map(([href, label]) => (
           <Link key={href} href={href} className={path === href ? 'font-medium underline underline-offset-4' : 'text-stone-600'}>

@@ -31,7 +31,7 @@ async function demo() {
 async function waiting(d: Awaited<ReturnType<typeof demo>>, name = 'Acme Supplies') {
   const { data } = await d.tool('request_payment_clearance', {
     purchaseId: randomUUID(), mandateId: d.ids.mandateId, merchant: { name, url: 'https://acme.example' }, mcc: '5734',
-    lines: [{ description: 'Cable\u001b[2J', quantity: 1, unitPrice: '60' }], tax: '0', shipping: '0', total: '60', traceId: 't',
+    lines: [{ description: 'Cable\u001b[2J', quantity: 1, unitPrice: '60' }], tax: '0', shipping: '0', total: '60', traceId: 't', reason: 'Needed for the office',
   });
   expect(data.status).toBe('PENDING_APPROVAL');
   return data.clearanceId as string;

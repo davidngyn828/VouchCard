@@ -8,7 +8,7 @@ type World = Awaited<ReturnType<typeof world>>;
 const purchase = (w: World, dollars = '400', over: object = {}) => ({
   purchaseId: randomUUID(), mandateId: w.mandateId, merchant: { name: 'Acme Supplies', url: 'https://acme.example' },
   mcc: '5734', lines: [{ description: 'Monitor', quantity: 1, unitPrice: dollars }], tax: '0', shipping: '0',
-  total: dollars, traceId: 'trace-1', ...over,
+  total: dollars, traceId: 'trace-1', reason: 'Needed for the office', ...over,
 });
 
 /** What the principal does outside the MCP server. */

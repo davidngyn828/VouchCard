@@ -1,15 +1,18 @@
 /** A principal with a passkey session, an agent, and the real gatekeeper on a free port. */
 import { randomUUID } from 'node:crypto';
-import { createDb } from '@vouchcard/db';
+import { createDb, timingRecorder } from '@vouchcard/db';
 import { TEST_APP_URL } from '@vouchcard/db/testing';
 import { buildApp as buildGatekeeper } from '@vouchcard/intent-gatekeeper';
+import { buildApp as buildWebhook } from '@vouchcard/jit-auth-engine/app';
+import { signWebhook, simulatedIssuer } from '@vouchcard/rail-adapters';
+import { buildApp as buildSettlement } from '@vouchcard/settlement-service';
 import { createLedger } from '@vouchcard/ledger-service';
 import { generateKeyPair, mandateBytes, signRequest, type Mandate } from '@vouchcard/mandate-dsl';
 import { unlockStore } from '@vouchcard/unlock-store';
-import { afterAll } from 'vitest';
+import { afterAll, expect } from 'vitest';
 import { gateway, post, redis, session, type Gateway, type Passkey } from './helpers';
 
-const services = createDb(TEST_APP_URL);
+export const services = createDb(TEST_APP_URL);
 let close: (() => Promise<void>) | undefined;
 afterAll(async () => {
   await close?.();
@@ -19,6 +22,7 @@ afterAll(async () => {
 export async function gatekeeper(): Promise<string> {
   const app = buildGatekeeper({
     db: services.db, ledger: createLedger({ db: services.db }), store: unlockStore(redis),
+    timings: timingRecorder(services.db),
     verifier: { verify: async () => ({ verdict: 'MATCH', flags: [], reason: 'looks like the objective' }) },
   });
   close = () => app.close();
@@ -53,7 +57,7 @@ export async function ask(gatekeeperUrl: string, w: Awaited<ReturnType<typeof wo
   const body = JSON.stringify({
     idempotencyKey: randomUUID(), mandateId, merchant: { name: 'Acme Supplies', url: 'https://acme.example' }, mcc: '5734',
     lines: [{ description: 'Stapler', quantity: 1, unitPrice: usd(dollars) }], tax: '0', shipping: '0',
-    total: usd(dollars), currency: 'USD', traceId: 't1',
+    total: usd(dollars), currency: 'USD', traceId: 't1', reason: 'Needed for the office',
   });
   const timestamp = new Date().toISOString();
   const signature = signRequest(
@@ -63,7 +67,45 @@ export async function ask(gatekeeperUrl: string, w: Awaited<ReturnType<typeof wo
     method: 'POST', body,
     headers: { 'content-type': 'application/json', 'x-org-id': w.orgId, 'x-agent-did': w.did, 'x-timestamp': timestamp, 'x-signature': signature },
   });
-  return (await response.json()) as { clearanceId: string; status: string };
+  return (await response.json()) as { clearanceId: string; status: string; cardToken?: string };
+}
+
+const SECRET = 'test-webhook-secret';
+
+/** The card issuer, talking to the real webhook and settlement services. */
+export function charges(clearance: { cardToken?: string }) {
+  const card_token = clearance.cardToken!;
+  const ledger = createLedger({ db: services.db });
+  const webhook = buildWebhook({
+    db: services.db, ledger, store: unlockStore(redis), secret: SECRET, timings: timingRecorder(services.db),
+  });
+  const settlement = buildSettlement({ db: services.db, ledger, adapter: simulatedIssuer, secret: SECRET });
+  const send = async (app: typeof webhook, url: string, body: object) => {
+    const payload = JSON.stringify(body);
+    const timestamp = new Date().toISOString();
+    const response = await app.inject({
+      method: 'POST', url, payload,
+      headers: { 'content-type': 'application/json', 'x-timestamp': timestamp, 'x-signature': signWebhook(SECRET, timestamp, payload) },
+    });
+    expect(response.statusCode).toBe(200);
+    return response.json();
+  };
+  const event = (body: object) =>
+    send(settlement, '/webhooks/issuer/events', { event_id: `ev_${randomUUID()}`, card_token, ...body });
+  return {
+    async auth(dollars: number, descriptor = 'ACME SUPPLIES #12') {
+      const id = `tx_${randomUUID()}`;
+      const answer = await send(webhook, '/webhooks/issuer/auth', {
+        type: 'authorization.request', transaction_id: id, card_token, amount_cents: dollars * 100,
+        currency: 'USD', merchant: { descriptor, mcc: '5734' },
+      });
+      return { id, ...(answer as { result: string; reasons: string[] }) };
+    },
+    capture: (authorization_id: string, dollars: number, final = true) =>
+      event({ type: 'capture', authorization_id, amount_cents: dollars * 100, final }),
+    reversal: (authorization_id: string) => event({ type: 'reversal', authorization_id }),
+    refund: (dollars: number) => event({ type: 'refund', amount_cents: dollars * 100 }),
+  };
 }
 
 export { gateway };

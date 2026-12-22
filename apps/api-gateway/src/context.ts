@@ -13,6 +13,8 @@ export type GatewayDeps = {
   origin: string;
   gatekeeperUrl: string;
   fetch?: typeof fetch;
+  /** How often an open activity stream looks for changes. */
+  streamEveryMs?: number;
   now?: () => Date;
 };
 

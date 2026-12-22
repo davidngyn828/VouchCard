@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createDb } from '@vouchcard/db';
+import { createDb, type Recorder } from '@vouchcard/db';
 import { TEST_APP_URL, TEST_REDIS_URL } from '@vouchcard/db/testing';
 import { createLedger } from '@vouchcard/ledger-service';
 import { generateKeyPair, signMandate, signRequest, type Mandate } from '@vouchcard/mandate-dsl';
@@ -40,7 +40,7 @@ export async function call(app: ReturnType<typeof buildApp>, method: 'GET' | 'PO
   });
 }
 
-export async function world(options: { mandate?: Partial<Mandate>; limit?: bigint; now?: () => Date } = {}) {
+export async function world(options: { mandate?: Partial<Mandate>; limit?: bigint; now?: () => Date; timings?: Recorder } = {}) {
   const ledger = createLedger({ db, now: options.now });
   const orgId = await ledger.createOrganization({ name: 'gk' });
   const principalId = randomUUID();
@@ -61,14 +61,15 @@ export async function world(options: { mandate?: Partial<Mandate>; limit?: bigin
   );
   const { mandateId } = await ledger.registerMandate({ orgId, signed });
 
-  const verifier = { calls: 0, answer: { verdict: 'MATCH', flags: [], reason: 'ok' } as Verdict | (() => Promise<Verdict>) };
+  const verifier = { calls: 0, seen: [] as unknown[], answer: { verdict: 'MATCH', flags: [], reason: 'ok' } as Verdict | (() => Promise<Verdict>) };
   const fake: Verifier = {
-    verify: async () => {
+    verify: async (input) => {
+      verifier.seen.push(input);
       verifier.calls++;
       return typeof verifier.answer === 'function' ? verifier.answer() : verifier.answer;
     },
   };
-  const app = buildApp({ db, ledger, store, verifier: fake, now: options.now, verifierTimeoutMs: 100 });
+  const app = buildApp({ db, ledger, store, verifier: fake, now: options.now, verifierTimeoutMs: 100, timings: options.timings });
 
   const agent: Signer = { orgId, actor: { did }, keys: agentKeys };
   const principal: Signer = { orgId, actor: { principalId }, keys: principalKeys };
@@ -76,7 +77,7 @@ export async function world(options: { mandate?: Partial<Mandate>; limit?: bigin
   const request = (dollars = 400, overrides: object = {}) => ({
     idempotencyKey: randomUUID(), mandateId, merchant: { name: 'Acme Supplies', url: 'https://acme.example' },
     mcc: '5734', lines: [{ description: 'Monitor', quantity: 1, unitPrice: usd(dollars) }],
-    tax: '0', shipping: '0', total: usd(dollars), currency: 'USD', traceId: 'trace-1', ...overrides,
+    tax: '0', shipping: '0', total: usd(dollars), currency: 'USD', traceId: 'trace-1', reason: 'The office needs one', ...overrides,
   });
   const clear = (body: object = request()) => call(app, 'POST', '/v1/intents/clear', body, agent, options.now?.());
 

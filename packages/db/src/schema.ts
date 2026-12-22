@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
-  bigint, boolean, check, customType, index, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn,
+  bigint, boolean, check, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 const xid8 = customType<{ data: string }>({ dataType: () => 'xid8' });
@@ -122,6 +122,7 @@ export const ledgerTransactions = pgTable('ledger_transactions', {
   index('ledger_tx_mandate_spend').on(t.mandateId, t.spendAt),
   index('ledger_tx_hold').on(t.holdId),
   index('ledger_tx_org_spend').on(t.orgId, t.spendAt),
+  index('ledger_tx_org_time').on(t.orgId, t.createdAt, t.id),
 ]);
 
 export const ledgerEntries = pgTable('ledger_entries', {
@@ -183,6 +184,7 @@ export const intentClearances = pgTable('intent_clearances', {
   createdAt: createdAt(),
 }, (t) => [
   unique().on(t.orgId, t.agentId, t.idempotencyKey),
+  index('clearances_org_time').on(t.orgId, t.createdAt),
   index('clearances_merchant').on(t.orgId, t.merchantNameNormalized),
   check('clearance_status', sql`${t.status} in ('PROCESSING','DENIED','PENDING_APPROVAL','APPROVED','REJECTED','EXPIRED')`),
   check('clearance_currency', sql`${t.currency} = 'USD'`),
@@ -218,6 +220,8 @@ export const cardTransactions = pgTable('card_transactions', {
   createdAt: createdAt(),
 }, (t) => [
   unique().on(t.issuerProvider, t.issuerTxId),
+  index('card_tx_org_time').on(t.orgId, t.createdAt),
+  index('card_tx_clearance').on(t.clearanceId),
   check('card_tx_state', sql`${t.state} in ('PENDING','AUTHORIZED','DECLINED')`),
 ]);
 
@@ -232,7 +236,9 @@ export const authorizationRefusals = pgTable('authorization_refusals', {
   reasons: text('reasons').array().notNull(),
   amountMicros: micros('amount_micros'),
   createdAt: createdAt(),
-}, (t) => [unique().on(t.issuerProvider, t.issuerTxId), index().on(t.clearanceId)]);
+}, (t) => [
+  unique().on(t.issuerProvider, t.issuerTxId), index().on(t.clearanceId), index('refusals_org_time').on(t.orgId, t.createdAt),
+]);
 
 export const cardEvents = pgTable('card_events', {
   id: id(),
@@ -251,6 +257,9 @@ export const cardEvents = pgTable('card_events', {
   createdAt: createdAt(),
 }, (t) => [
   unique().on(t.provider, t.eventId),
+  index('card_events_org_time').on(t.orgId, t.createdAt),
+  // The console finds a card's events by the token in them, which no column holds.
+  index('card_events_card').on(sql`(${t.payload} ->> 'card_token')`),
   check('card_event_type', sql`${t.type} in ('capture','reversal','refund')`),
   check('card_event_outcome', sql`${t.outcome} in ('POSTED','NOOP','UNMATCHED')`),
 ]);
@@ -284,6 +293,7 @@ export const payments = pgTable('payments', {
   index('payments_open').on(t.state).where(sql`${t.state} in ('RECEIVED','SIGNED')`),
   index('payments_payee').on(t.orgId, t.payTo),
   index('payments_hold').on(t.holdId),
+  index('payments_org_time').on(t.orgId, t.createdAt),
 ]);
 
 /** The simulated blockchain: which authorization nonces have been spent. */
@@ -336,3 +346,25 @@ export const bankPayments = pgTable('bank_payments', {
   amountMicros: micros('amount_micros'),
   createdAt: createdAt(),
 });
+
+/**
+ * How long a decision took, written after it was answered and dropped if there is no room. No foreign
+ * keys: writing one must never wait on, or lock, a row the card path is using.
+ */
+export const decisionTimings = pgTable('decision_timings', {
+  id: id(),
+  orgId: uuid('org_id').notNull(),
+  kind: text('kind', { enum: ['CLEARANCE', 'AUTHORIZATION'] }).notNull(),
+  /** The clearance id, or the issuer's transaction id. */
+  ref: text('ref').notNull(),
+  clearanceId: uuid('clearance_id').notNull(),
+  outcome: text('outcome', { enum: ['ANSWERED', 'TIMED_OUT'] }).notNull(),
+  ms: integer('ms').notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  unique().on(t.kind, t.ref),
+  index('timings_org_time').on(t.orgId, t.createdAt),
+  index('timings_clearance').on(t.clearanceId),
+  check('timing_kind', sql`${t.kind} in ('CLEARANCE','AUTHORIZATION')`),
+  check('timing_outcome', sql`${t.outcome} in ('ANSWERED','TIMED_OUT')`),
+]);

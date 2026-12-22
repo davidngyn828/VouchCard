@@ -1,0 +1,1 @@
+CREATE INDEX "card_events_card" ON "card_events" USING btree (("payload" ->> 'card_token'));
