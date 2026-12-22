@@ -50,6 +50,15 @@ describe('statement status', () => {
     expect((await w.status('2025-02', '2025-03-03')).status).toBe('PAID');
   });
 
+  test('reading does not search old history: a payment dated long before the last bill counts from the next one', async () => {
+    const w = await billed();
+    // Only a badly wrong clock could record this: two days before the end of a month already billed.
+    await w.repay('2025-01-30', 100n * USD);
+    expect((await w.status('2025-01', '2025-02-10')).status).toBe('DUE');
+    await w.issue('2025-03-01');
+    expect(await w.status('2025-01', '2025-03-02')).toEqual({ status: 'PAID', paidAt: at('2025-01-30') });
+  });
+
   test('a repayment already on a statement does not pay it again', async () => {
     const w = await world();
     await w.charge('2025-01-05', 100n * USD);

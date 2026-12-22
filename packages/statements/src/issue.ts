@@ -2,7 +2,7 @@ import { creditBalances, ledgerTransactions, statementLines, statements, type Db
 import { safeError } from '@vouchcard/unlock-store';
 import { and, desc, eq, sql } from './db';
 import { describe } from './describe';
-import { movements } from './entries';
+import { movements, unbilled, unbilledSince } from './entries';
 
 const DAY = 24 * 60 * 60_000;
 const CENT = 10_000n;
@@ -20,8 +20,6 @@ function dueDate(end: Date, issuedAt: Date): Date {
   const day = new Date(Math.max(fifteenth, issuedAt.getTime() + 14 * DAY));
   return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 23, 59, 59, 999));
 }
-
-const unbilled = sql`not exists (select 1 from ${statementLines} where ${statementLines.ledgerTxId} = ${ledgerTransactions.id})`;
 
 const latest = async (db: Pick<Db, 'select'>, orgId: string) =>
   (await db.select().from(statements).where(eq(statements.orgId, orgId)).orderBy(desc(statements.month)).limit(1))[0];
@@ -77,33 +75,35 @@ async function issueMonth(db: Db, orgId: string, month: string, now: Date): Prom
 
 /** Issue every missing statement of one organization for completed months, oldest first. */
 export async function issueOrgStatements(db: Db, orgId: string, now: Date): Promise<number> {
-  const previous = await latest(db, orgId);
-  let month: string;
-  if (previous) {
-    month = monthOf(periodEnd(previous.month));
-  } else {
-    const [first] = await movements(db, orgId);
-    if (!first) return 0;
-    month = monthOf(first.at);
-  }
+  let previous = await latest(db, orgId);
+  let month = previous ? monthOf(periodEnd(previous.month)) : '';
   let issued = 0;
-  for (; periodEnd(month) <= now; month = monthOf(periodEnd(month))) {
+  for (;;) {
+    // With nothing owed, months without movements have no statement: go straight to the next movement.
+    if (!previous || previous.closingMicros === 0n) {
+      const [first] = previous ? await unbilledSince(db, orgId, previous.periodEnd, 1) : await movements(db, orgId, undefined, 1);
+      if (!first) return issued;
+      if (monthOf(first.at) > month) month = monthOf(first.at);
+    }
+    if (periodEnd(month) > now) return issued;
     if (await issueMonth(db, orgId, month, now)) issued++;
+    month = monthOf(periodEnd(month));
+    previous = await latest(db, orgId);
   }
-  return issued;
 }
 
-/** Every organization with a credit line. One that fails is left for the next run. */
-export async function issueStatements(db: Db, now: Date): Promise<{ issued: number; failed: number }> {
-  const result = { issued: 0, failed: 0 };
+/** Every organization with a credit line. One that fails is named, and left for the next run. */
+export async function issueStatements(db: Db, now: Date): Promise<{ issued: number; failed: number; failedOrgs: string[] }> {
+  let issued = 0;
+  const failedOrgs: string[] = [];
   const orgs = await db.select({ orgId: creditBalances.orgId }).from(creditBalances);
   for (const { orgId } of orgs) {
     try {
-      result.issued += await issueOrgStatements(db, orgId, now);
+      issued += await issueOrgStatements(db, orgId, now);
     } catch (error) {
-      result.failed++;
+      failedOrgs.push(orgId);
       console.error('statements not issued', orgId, safeError(error));
     }
   }
-  return result;
+  return { issued, failed: failedOrgs.length, failedOrgs };
 }

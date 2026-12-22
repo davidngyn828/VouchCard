@@ -97,6 +97,7 @@ export const ledgerTransactions = pgTable('ledger_transactions', {
   check('ledger_tx_status', sql`${t.status} in ('POSTED','REJECTED')`),
   index('ledger_tx_mandate_spend').on(t.mandateId, t.spendAt),
   index('ledger_tx_hold').on(t.holdId),
+  index('ledger_tx_org_spend').on(t.orgId, t.spendAt),
 ]);
 
 export const ledgerEntries = pgTable('ledger_entries', {
@@ -110,6 +111,7 @@ export const ledgerEntries = pgTable('ledger_entries', {
   check('entry_direction', sql`${t.direction} in ('DEBIT','CREDIT')`),
   check('entry_positive', sql`${t.amountMicros} > 0`),
   index('ledger_entries_account').on(t.accountId),
+  index('ledger_entries_tx').on(t.ledgerTxId),
 ]);
 
 export const holds = pgTable('holds', {
@@ -286,6 +288,8 @@ export const statementLines = pgTable('statement_lines', {
 }, (t) => [
   check('statement_line_kind', sql`${t.kind} in ('CARD','X402','REFUND','REPAYMENT','OTHER')`),
   index('statement_lines_page').on(t.statementId, t.at, t.id),
+  // Status reads only what counts toward payment.
+  index('statement_lines_credits').on(t.statementId).where(sql`${t.amountMicros} < 0`),
 ]);
 
 /** Each bank reference, once across all organizations. */

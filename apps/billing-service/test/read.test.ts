@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { generateKeyPair } from '@vouchcard/mandate-dsl';
-import { describe, expect, test } from 'vitest';
-import { USD, world } from './helpers';
+import { describe, expect, test, vi } from 'vitest';
+import { listStatements } from '../src/read';
+import { at, db, pool, USD, world } from './helpers';
 
 describe('reading statements', () => {
   test('a principal lists and reads statements, newest first, with status', async () => {
@@ -9,6 +10,7 @@ describe('reading statements', () => {
     await w.charge('2025-01-05', 100n * USD);
     await w.charge('2025-02-05', 50n * USD);
     await w.issue('2025-03-01');
+    w.onDay('2025-03-02');
     await w.deliver(w.payment(10_000));
 
     const list = (await w.get('/v1/statements')).json().statements;
@@ -18,6 +20,21 @@ describe('reading statements', () => {
       dueAt: expect.any(String), issuedAt: expect.any(String), status: 'PAID', paidAt: expect.any(String),
     });
     expect(list[0]).toMatchObject({ amountDue: '150000000', status: 'OVERDUE', paidAt: null });
+  });
+
+  test('listing takes as many queries for five statements as for one', async () => {
+    const queriesFor = async (months: number) => {
+      const w = await world();
+      await w.charge('2025-01-05', USD);
+      await w.issue(`2025-0${months + 1}-01`);
+      const spy = vi.spyOn(pool, 'query');
+      const { statements } = await listStatements(db, w.orgId, at('2025-09-01'));
+      const count = spy.mock.calls.length;
+      spy.mockRestore();
+      expect(statements).toHaveLength(months);
+      return count;
+    };
+    expect(await queriesFor(5)).toBe(await queriesFor(1));
   });
 
   test('one statement has totals by kind, x402 by seller, and lines in pages', async () => {

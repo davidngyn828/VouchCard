@@ -50,6 +50,7 @@ Each line keeps its date, kind, amount and a description fixed at issue: the mer
 - **Paid** when repayments and refunds recorded after the statement's lines reach its amount due **(call: refunds count)**. An unpaid amount also appears in the next statement's opening balance; the same repayment settles both.
 - **Overdue** when not paid by the due date. Paid later, it shows as paid, with the time it was paid.
 - Status is worked out from the ledger when read, not stored, so it cannot disagree with the books.
+- Added after the build: reading uses later statements' lines and what is not billed yet, and does not search older history. A repayment that a clock dates more than a day before the last billed month's end counts once the next statement is issued **(call)**.
 
 **Overdue does nothing else** **(call)**. The credit limit still bounds what can be owed.
 
@@ -66,6 +67,8 @@ Signed requests from a principal of the organization, as for the gatekeeper; age
 ## Job
 
 A Temporal schedule runs daily **(call)** and issues every missing statement for completed months, oldest first, so a missed run is caught up. Running it twice, or twice at once, issues nothing extra. A month with no lines and a zero balance gets no statement **(call)**.
+
+Added after the build: if any organization's bill fails, the run is retried five times over about an hour and a half and then shows as failed in Temporal, naming the organizations **(call)**. Nothing sends an alert.
 
 ## Data
 

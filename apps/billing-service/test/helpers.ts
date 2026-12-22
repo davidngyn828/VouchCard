@@ -9,7 +9,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, expect } from 'vitest';
 import { buildApp } from '../src/app';
 
-export const { db, close } = createDb(TEST_APP_URL, 30);
+export const { db, pool, close } = createDb(TEST_APP_URL, 30);
 afterAll(() => close());
 
 export const USD = 1_000_000n;
@@ -26,6 +26,10 @@ export async function world(over: (ledger: Ledger) => Partial<Ledger> = () => ({
   await ledger.setCreditLimit({ orgId, idempotencyKey: randomUUID(), limit: 100_000n * USD });
   const app = buildApp({ db, ledger: { ...ledger, ...over(ledger) }, bankSecret: SECRET });
 
+  /** Dates whatever the ledger records next. */
+  const onDay = (when: string) => {
+    clock = at(when);
+  };
   const charge = (when: string, amount: bigint) => {
     clock = at(when);
     return ledger.forcePost({ orgId, idempotencyKey: randomUUID(), amount, settlementRef: randomUUID() });
@@ -98,5 +102,5 @@ export async function world(over: (ledger: Ledger) => Partial<Ledger> = () => ({
     return balances.receivable;
   };
 
-  return { ledger, orgId, app, charge, x402, issue, deliver, payment, get, owed };
+  return { ledger, orgId, app, onDay, charge, x402, issue, deliver, payment, get, owed };
 }

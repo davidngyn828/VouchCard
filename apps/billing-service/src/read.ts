@@ -1,6 +1,6 @@
 import { statementLines, statements, type Db } from '@vouchcard/db';
 import { HttpError } from '@vouchcard/request-auth';
-import { statementStatus } from '@vouchcard/statements';
+import { statementStatus, statementStatuses, type Status } from '@vouchcard/statements';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 
 export const PAGE_SIZE = 100;
@@ -8,7 +8,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Statement = typeof statements.$inferSelect;
 
-async function view(db: Db, statement: Statement, now: Date) {
+function view(statement: Statement, status: Status) {
   const { id, month, openingMicros, closingMicros, amountDueMicros, dueAt, issuedAt } = statement;
   return {
     id,
@@ -18,15 +18,14 @@ async function view(db: Db, statement: Statement, now: Date) {
     amountDue: String(amountDueMicros),
     dueAt,
     issuedAt,
-    ...(await statementStatus(db, statement, now)),
+    ...status,
   };
 }
 
 export async function listStatements(db: Db, orgId: string, now: Date) {
   const rows = await db.select().from(statements).where(eq(statements.orgId, orgId)).orderBy(desc(statements.month));
-  const views = [];
-  for (const row of rows) views.push(await view(db, row, now));
-  return { statements: views };
+  const status = await statementStatuses(db, orgId, rows, now);
+  return { statements: rows.map((row, i) => view(row, status[i]!)) };
 }
 
 export async function getStatement(db: Db, orgId: string, id: string, page: number, now: Date) {
@@ -49,7 +48,7 @@ export async function getStatement(db: Db, orgId: string, id: string, page: numb
     .limit(PAGE_SIZE + 1).offset((page - 1) * PAGE_SIZE);
 
   return {
-    statement: await view(db, statement, now),
+    statement: view(statement, await statementStatus(db, statement, now)),
     totals: Object.fromEntries(byKind.map((row) => [row.kind, row.total])),
     x402BySeller: sellers,
     lines: lines.slice(0, PAGE_SIZE).map((line) => ({

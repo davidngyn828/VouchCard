@@ -1,5 +1,8 @@
+import { createDb, creditBalances } from '@vouchcard/db';
+import { TEST_APP_URL } from '@vouchcard/db/testing';
+import { eq } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
-import { issueStatements } from '../src/index';
+import { issueOrgStatements, issueStatements } from '../src/index';
 import { at, db, USD, world } from './helpers';
 
 const months = async (w: Awaited<ReturnType<typeof world>>) => (await w.all()).map((s) => s.month);
@@ -57,6 +60,26 @@ describe('issuing statements', () => {
     await w.charge('2025-04-05', 5n * USD);
     expect(await w.issue('2025-07-01')).toBe(4);
     expect(await months(w)).toEqual(['2025-01', '2025-04', '2025-05', '2025-06']);
+  });
+
+  test('a settled, idle organization is not locked again for the months it skips', async () => {
+    const w = await world();
+    await w.charge('2025-01-05', USD);
+    await w.repay('2025-01-06', USD);
+    expect(await w.issue('2025-02-01')).toBe(1);
+    const impatient = createDb(TEST_APP_URL, 2, { lock_timeout: 300 });
+    try {
+      // Card authorizations need this lock; a run with nothing to bill must not ask for it.
+      await db.transaction(async (tx) => {
+        await tx.select().from(creditBalances).where(eq(creditBalances.orgId, w.orgId)).for('update');
+        expect(await issueOrgStatements(impatient.db, w.orgId, at('2025-09-01'))).toBe(0);
+      });
+    } finally {
+      await impatient.close();
+    }
+    await w.charge('2025-08-05', USD);
+    expect(await w.issue('2025-09-01')).toBe(1);
+    expect(await months(w)).toEqual(['2025-01', '2025-08']);
   });
 
   test('an organization with no charges gets no statement', async () => {

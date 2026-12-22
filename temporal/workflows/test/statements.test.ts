@@ -48,6 +48,32 @@ describe('the statements job', () => {
     log.mockRestore();
   });
 
+  test('a bill that cannot be issued fails the run, which retries it and then shows as failed', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bad = await charged();
+    const impatient = createDb(TEST_APP_URL, 2, { lock_timeout: 100 });
+    const env = await TestWorkflowEnvironment.createTimeSkipping();
+    try {
+      const worker = await Worker.create({
+        connection: env.nativeConnection, taskQueue: TASK_QUEUE,
+        workflowsPath: fileURLToPath(new URL('../src/workflows.ts', import.meta.url)),
+        activities: createActivities({ db: impatient.db, ledger: bad.ledger, chain: simulatedChain(db), now }),
+      });
+      await db.transaction(async (tx) => {
+        await tx.select().from(creditBalances).where(eq(creditBalances.orgId, bad.orgId)).for('update');
+        const error = await worker
+          .runUntil(env.client.workflow.execute('statementsWorkflow', { taskQueue: TASK_QUEUE, workflowId: randomUUID() }))
+          .then(() => undefined, (e) => e);
+        expect(error?.cause?.cause?.message).toContain(bad.orgId);
+      });
+    } finally {
+      await env.teardown();
+      await impatient.close();
+    }
+    expect(log.mock.calls.filter((call) => call[1] === bad.orgId)).toHaveLength(5);
+    log.mockRestore();
+  });
+
   test('the workflow issues statements and its schedule is created once', async () => {
     const w = await charged();
     const env = await TestWorkflowEnvironment.createLocal();
